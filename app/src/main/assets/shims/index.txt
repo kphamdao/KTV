@@ -1,0 +1,13 @@
+# Harmless stand-ins for ad scripts that players wait for.
+# host-suffix   path-contains   file
+imasdk.googleapis.com /js/sdkloader/ima3 ima3.js
+js.assemblyexchange.com skip-ima3-unskippable.min.js skip-ima3.js
+securepubads.g.doubleclick.net /tag/js/gpt.js gpt.js
+www.googletagservices.com /tag/js/gpt.js gpt.js
+pagead2.googlesyndication.com /pagead/js/adsbygoogle.js adsbygoogle.js
+pagead2.googlesyndication.com /tag/js/gpt.js gpt.js
+www.googletagmanager.com /gtm.js gtag.js
+www.googletagmanager.com /gtag/js gtag.js
+www.google-analytics.com /analytics.js gtag.js
+ssl.google-analytics.com /ga.js gtag.js
+c.amazon-adsystem.com /aax2/apstag.js apstag.js

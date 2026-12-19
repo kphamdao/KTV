@@ -1,0 +1,210 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ---------------------------------------------------------------------------
+// Ad-block lists: downloaded on every build and turned into small plain-text files
+// in the APK's assets. If a download fails, the copy from the last good build is used.
+//
+//   adblock_domains.txt      one domain per line, always blocked
+//   adblock_third_party.txt  blocked unless you are on that very site
+//   adblock_popup.txt        blocked only as a pop-up or redirect target
+//   cosmetic_generic.txt     .class / #id names of empty ad boxes to hide on any site
+//   cosmetic_sites.txt       domain <tab> CSS selector to hide on that site
+// ---------------------------------------------------------------------------
+abstract class AdBlockListTask extends DefaultTask {
+    @Internal abstract DirectoryProperty getSavedCopies()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    static final Map<String, String> SOURCES = [
+        'stevenblack': 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
+        'easylist'   : 'https://easylist.to/easylist/easylist.txt',
+        'easyprivacy': 'https://easylist.to/easylist/easyprivacy.txt',
+    ]
+
+    /** Downloads one list, or falls back to the saved copy. */
+    List<String> fetch(String name, String url) {
+        File saved = savedCopies.get().file("${name}.txt").asFile
+        try {
+            def c = new URI(url).toURL().openConnection()
+            c.connectTimeout = 20000
+            c.readTimeout = 60000
+            List<String> lines = c.inputStream.getText('UTF-8').readLines()
+            if (lines.size() < 10000) throw new GradleException("only ${lines.size()} lines")
+            saved.parentFile.mkdirs()
+            saved.setText(lines.join('\n') + '\n', 'UTF-8')
+            return lines
+        } catch (Exception e) {
+            if (!saved.exists()) throw new GradleException("Could not download ${name}", e)
+            logger.warn("Ad-block list ${name}: download failed (${e.message}); using the saved copy.")
+            return saved.readLines('UTF-8')
+        }
+    }
+
+    @TaskAction
+    void run() {
+        def domains = new TreeSet<String>(), third = new TreeSet<String>(), popup = new TreeSet<String>()
+        def generic = new TreeSet<String>(), sites = new TreeSet<String>()
+        def isDomain = { String d -> d ==~ /[a-z0-9]([a-z0-9_.-]*[a-z0-9])?\.[a-z][a-z0-9-]+/ }
+
+        fetch('stevenblack', SOURCES.stevenblack).each { line ->
+            def parts = line.replaceFirst('#.*', '').trim().split('\\s+')   // 0.0.0.0 ads.example.com
+            if (parts.length >= 2 && parts[0] == '0.0.0.0') {
+                def d = parts[1].toLowerCase(Locale.ROOT)
+                if (isDomain(d)) domains.add(d)
+            }
+        }
+        ['easylist', 'easyprivacy'].each { list ->
+            fetch(list, SOURCES[list]).each { String line ->
+                if (line.startsWith('!') || line.startsWith('@@')) return
+                int hide = line.indexOf('##')
+                if (hide >= 0) {
+                    String sel = line.substring(hide + 2)
+                    // Skip selectors that need special engines.
+                    if (sel.contains(':-abp') || sel.contains(':has-text') || sel.contains(':xpath') || sel.startsWith('+js') || sel.startsWith('^')) return
+                    if (hide == 0) {
+                        if (sel ==~ /[.#][A-Za-z0-9_-]+/) generic.add(sel)
+                    } else {
+                        line.substring(0, hide).split(',').each { d -> if (!d.startsWith('~') && isDomain(d)) sites.add(d + '\t' + sel) }
+                    }
+                    return
+                }
+                int unhide = line.indexOf('#@#')
+                if (unhide > 0) {
+                    String sel = line.substring(unhide + 3)
+                    line.substring(0, unhide).split(',').each { d -> if (isDomain(d)) sites.add(d + '\t!' + sel) }
+                    return
+                }
+                def m = line =~ /^\|\|([a-z0-9._-]+)\^(\$([a-z0-9,~_-]+))?$/
+                if (!m.matches() || !isDomain(m.group(1))) return
+                def options = m.group(3) == null ? [] : m.group(3).split(',') as List
+                if (options.isEmpty()) domains.add(m.group(1))
+                else if (options == ['third-party']) third.add(m.group(1))
+                else if (options == ['popup'] || options == ['third-party', 'popup']) popup.add(m.group(1))
+                else if (options.contains('popup') && options.contains('third-party')) third.add(m.group(1))
+            }
+        }
+        def write = { String name, Collection<String> lines ->
+            new File(outputDir.get().asFile, name).setText(lines.join('\n') + '\n', 'UTF-8')
+        }
+        outputDir.get().asFile.mkdirs()
+        write('adblock_domains.txt', domains)
+        write('adblock_third_party.txt', third)
+        write('adblock_popup.txt', popup)
+        write('cosmetic_generic.txt', generic)
+        write('cosmetic_sites.txt', sites)
+        logger.lifecycle("Ad-block lists: ${domains.size()} domains, ${third.size()} third-party, ${popup.size()} pop-up, ${generic.size()} + ${sites.size()} hiding rules")
+    }
+}
+
+def adBlockList = tasks.register('adBlockList', AdBlockListTask) {
+    savedCopies = layout.projectDirectory.dir('adblock')
+    outputs.upToDateWhen { false }   // always fetch fresh lists
+}
+
+// ---------------------------------------------------------------------------
+// Where this copy of KTV gets things (gradle.properties, "ktv." lines; a fork changes them there):
+//   ktv.sitesUrl     the newest usual-sites list, read by the TV (a raw file on GitHub)
+//   ktv.updatesUrl   the file saying which KTV version is newest and where to download it
+//   ktv.sitesFile    the usual-sites list bundled in the app (path in this project)
+//   ktv.keystoreDir  the folder with keystore.properties and the signing key (relative to this project, or ~/...)
+// ---------------------------------------------------------------------------
+def ktv = { String key, String fallback -> (project.findProperty('ktv.' + key) ?: fallback).toString().trim() }
+def sitesUrl = ktv('sitesUrl', '')
+def updatesUrl = ktv('updatesUrl', '')
+def sitesFile = ktv('sitesFile', 'sites.json')
+def keystoreDir = ktv('keystoreDir', 'keystore')
+
+/**
+ * The usual sites' list (CrackStreams, FlixTor...), bundled as the app's own copy (ktv.sitesFile); the TV reads the
+ * newest one from ktv.sitesUrl. The build stops if it doesn't read right.
+ */
+abstract class SiteListTask extends DefaultTask {
+    @InputFile abstract RegularFileProperty getSource()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void run() {
+        String text = source.get().asFile.getText('UTF-8')
+        def list = new groovy.json.JsonSlurper().parseText(text)
+        if (list.version != 1 || !(list.sites instanceof List) || list.sites.isEmpty() ||
+                list.sites.any { !it.id || !it.name || !(it.address ==~ /https?:\/\/.+/) }) {
+            throw new GradleException("${source.get().asFile.name} (the usual sites' list) doesn't read right")
+        }
+        outputDir.get().asFile.mkdirs()
+        new File(outputDir.get().asFile, 'kbrowser-sites.json').setText(text, 'UTF-8')
+    }
+}
+
+def siteList = tasks.register('siteList', SiteListTask) {
+    source = rootProject.layout.projectDirectory.file(sitesFile)
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(adBlockList) { it.outputDir }
+        variant.sources.assets.addGeneratedSourceDirectory(siteList) { it.outputDir }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Signing key. It lives outside the project so it is never shared by accident.
+// ---------------------------------------------------------------------------
+def keyDir = keystoreDir.startsWith('~/') ? new File(System.getProperty('user.home'), keystoreDir.substring(2))
+        : rootProject.file(keystoreDir)
+def keyPropsFile = new File(keyDir, 'keystore.properties')
+def keyProps = new Properties()
+if (keyPropsFile.exists()) keyPropsFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace = 'com.familybrowser.tv'
+    compileSdk = 36
+    enableKotlin = false            // plain Java only
+
+    defaultConfig {
+        applicationId = 'com.familybrowser.tv'   // never change: updates would not install over the old app
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 35            // raise by 1 for every update
+        versionName = '2.33'
+        buildConfigField 'String', 'SITES_URL', '"' + sitesUrl + '"'
+        buildConfigField 'String', 'UPDATES_URL', '"' + updatesUrl + '"'
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (keyPropsFile.exists()) {
+            release {
+                storeFile = new File(keyDir, keyProps['storeFile'])
+                storePassword = keyProps['storePassword']
+                keyAlias = keyProps['keyAlias']
+                keyPassword = keyProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        // Test copy only: installs next to the real app and lets a computer inspect its pages.
+        debug {
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-test'
+        }
+        release {
+            minifyEnabled = false
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    lint {
+        // Deliberate: 34 is Google's minimum for TV apps, and 36 changes how Back works.
+        disable += ['OldTargetApi', 'ExpiredTargetSdkVersion', 'GradleDependency', 'AndroidGradlePluginVersion']
+    }
+}

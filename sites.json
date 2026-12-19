@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "sites": [
+    { "id": "crackstreams", "name": "CrackStreams", "address": "https://crackstreams.fi" },
+    { "id": "flixtor", "name": "FlixTor", "address": "https://flixtor.to" },
+    { "id": "streameast", "name": "StreamEast", "address": "https://v2.streameast.ga/" },
+    { "id": "kisskh", "name": "kisskh", "address": "https://kisskh.co", "also": ["https://kisskh.la"] },
+    { "id": "ppv", "name": "PPV", "address": "https://ppv.st", "also": ["https://ppv.tj", "https://ppvs.pk"] }
+  ]
+}

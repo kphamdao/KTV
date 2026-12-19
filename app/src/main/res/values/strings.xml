@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">KTV</string>
+    <string name="browse_help">Arrows jump between links (hold one to move the pointer). OK clicks. Back = previous page. Hold Back = My Websites.</string>
+</resources>
