@@ -1,0 +1,8 @@
+{
+  "name": "the KTV repo",
+  "list_url": "https://raw.githubusercontent.com/kphamdao/KTV/main/sites.json",
+  "repo_read": "https://github.com/kphamdao/KTV.git",
+  "repo_push": "",
+  "list_path": "sites.json",
+  "bundled": "sites.json"
+}

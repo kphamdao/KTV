@@ -1,0 +1,4 @@
+<resources>
+    <!-- The test copy gets its own name, so it can't be mistaken for the real app on the TV. -->
+    <string name="app_name">KBrowser test</string>
+</resources>

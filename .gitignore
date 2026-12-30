@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+keystore/
+*.keystore
+keystore.properties
+*.jks
+*.aab
+*.apk
+!download/KTV.apk
+.idea/
+*.iml
+.DS_Store
+captures/
+__pycache__/

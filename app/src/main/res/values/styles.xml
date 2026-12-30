@@ -1,0 +1,17 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/panel</item>
+        <item name="android:colorAccent">@color/focus</item>
+        <item name="android:textColorHighlight">#66FFCF5A</item>
+        <!-- Used by drop-down lists inside web pages. -->
+        <item name="android:alertDialogTheme">@style/PageDialog</item>
+    </style>
+
+    <style name="PageDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:colorAccent">@color/focus</item>
+        <item name="android:colorControlHighlight">#55FFCF5A</item>
+        <item name="android:textColorPrimary">@color/text</item>
+    </style>
+</resources>
