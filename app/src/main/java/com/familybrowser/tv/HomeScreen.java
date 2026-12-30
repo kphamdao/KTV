@@ -99,10 +99,10 @@ final class HomeScreen {
         search = Ui.row(c);
         search.setPadding(px(18), 0, px(18), 0);
         search.addView(Ui.icon(c, R.drawable.ic_search, c.getColor(R.color.text_dim)), Ui.lp(px(20), px(20)));
-        TextView hint = Ui.oneLine(Ui.text(c, "Search or type an address", 17, R.color.text_dim, Ui.REGULAR));
+        TextView hint = Ui.oneLine(Ui.text(c, "Search or enter a web address", 17, R.color.text_dim, Ui.REGULAR));
         hint.setPadding(px(12), 0, 0, 0);
         search.addView(hint);
-        clickable(search, "Search or type an address", () -> {
+        clickable(search, "Search or enter a web address", () -> {
             area = SEARCH;
             listener.onClicked();
         });
@@ -143,13 +143,13 @@ final class HomeScreen {
         // As soon as the rows have their places (at the start, or when they change), not only at the next press.
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> noStrips(false));
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-        mlp.topMargin = px(14);
+        mlp.topMargin = px(11);
         // A little wider than the tiles, both ways: the list clips at its edges, and cut the first tile's glow there.
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         slp.setMargins(-px(GLOW), 0, -px(GLOW), 0);
         // (it does clip: a row scrolled away must not lie over the search box)
         middle.addView(scroll, slp);
-        welcome = Ui.text(c, "Add the websites you love.\nThey will be waiting for you here.", 22, R.color.text_dim, Ui.REGULAR);
+        welcome = Ui.text(c, "Add your favorite websites.\nThey'll show up here.", 22, R.color.text_dim, Ui.REGULAR);
         welcome.setLineSpacing(0, 1.3f);
         FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -391,10 +391,11 @@ final class HomeScreen {
         return row;
     }
 
-    /** A heading in the site's pixel letters ("Continue watching", "My Websites"). */
+    /** A heading ("Continue watching", "Sports & Live TV"). */
     private TextView section(String name, boolean gapAbove) {
         TextView t = Ui.heading(c, name, 17);
-        t.setPadding(px(9), px(gapAbove ? 4 : 0), 0, px(6));
+        t.setIncludeFontPadding(false);
+        t.setPadding(px(9), px(gapAbove ? 4 : 1), 0, px(6));
         return t;
     }
 
@@ -406,7 +407,7 @@ final class HomeScreen {
     /** A tile's place in its row: an even part of it (the card's height follows its width). */
     private LinearLayout.LayoutParams cell() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        lp.setMargins(px(9), px(3), px(9), px(8));
+        lp.setMargins(px(9), px(3), px(9), px(7));
         return lp;
     }
 
@@ -787,6 +788,10 @@ final class HomeScreen {
             ImageView v = new ImageView(c);
             v.setImageBitmap(icon);
             v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (look.edge == 0 && !hasClearEdges(icon)) {          // a picture with a background of its own: rounded, not a hard square
+                v.setBackground(Ui.round(c, 0xFF000000, CORNER));
+                v.setClipToOutline(true);
+            }
             put(p, v);
         } else {
             p.top = color;
@@ -823,10 +828,12 @@ final class HomeScreen {
     private void labels(LinearLayout tile, Parts p, String name, String detail) {
         p.title = Ui.oneLine(Ui.text(c, name, 16, R.color.text, Ui.SEMIBOLD));
         p.title.setGravity(Gravity.CENTER);
-        p.title.setPadding(px(4), px(7), px(4), 0);
+        p.title.setIncludeFontPadding(false);
+        p.title.setPadding(px(4), px(7), px(4), px(2));
         tile.addView(p.title, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        p.detail = Ui.oneLine(Ui.text(c, detail, 12, R.color.text_dim, Ui.REGULAR));
+        p.detail = Ui.oneLine(Ui.text(c, detail, 13, R.color.text_dim, Ui.REGULAR));
         p.detail.setGravity(Gravity.CENTER);
+        p.detail.setIncludeFontPadding(false);
         p.detail.setPadding(px(4), 0, px(4), 0);
         tile.addView(p.detail, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
@@ -888,7 +895,7 @@ final class HomeScreen {
         boolean onWatched = area == TILES && selected < watched.size();
         boolean onSite = area == TILES && !onWatched && selected() < sites.size();
         boolean usual = onSite && sites.get(selected()).id != null;
-        String ok = area == SEARCH ? "Type" : area == SETTINGS ? "Settings" : onWatched ? "Carry on watching" : onSite ? "Open" : "Add";
+        String ok = area == SEARCH ? "Type" : area == SETTINGS ? "Settings" : onWatched ? "Continue" : onSite ? "Open" : "Add";
         String hold = onSite || onWatched ? (onWatched ? "Remove" : usual ? "Change or hide" : "Change or remove") : null;
         // More rows of websites further down (rows show whole, so nothing of them peeks out).
         String more = area != TILES || below == 0 ? null : below == 2 ? "More websites" : "Add a website";
@@ -896,22 +903,13 @@ final class HomeScreen {
         if (now.equals(shownHints)) return;                    // the same as already shown (most arrow presses)
         shownHints = now;
         hints.removeAllViews();
-        hint("OK", ok);
-        if (hold != null) hint("Hold OK", hold);
-        if (more != null) hint("\u25bc", more);
-        hint("Back", "Exit");
+        Ui.hint(hints, "OK", ok, 15, 26);
+        if (hold != null) Ui.hint(hints, "Hold OK", hold, 15, 26);
+        if (more != null) Ui.hint(hints, "\u25bc", more, 15, 26);
+        Ui.hint(hints, "Back", "Exit", 15, 26);
     }
 
     private String shownHints = "";
-
-    private void hint(String key, String meaning) {
-        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (hints.getChildCount() > 0) lp.leftMargin = px(26);
-        hints.addView(Ui.keyCap(c, key), lp);
-        TextView text = Ui.text(c, meaning, 15, R.color.text_dim, Ui.REGULAR);
-        text.setPadding(px(8), 0, 0, 0);
-        hints.addView(text);
-    }
 
     private int px(float dp) {
         return Ui.px(c, dp);

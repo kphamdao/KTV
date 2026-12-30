@@ -24,15 +24,14 @@ final class Bar extends Overlay {
         super(context, 0x00000000);
         c = context;
         bar = Ui.column(c);
-        // Square, edged with the site's line (the Apple TV's bar).
-        bar.setBackground(new Ui.Plate(0xF7141F3A, c.getColor(R.color.line), Ui.px(c, 2), 0, 0, 0));
+        bar.setBackground(Ui.panel(c, 0xFF141F3A, 0, 0, 20, 20));
         bar.setClipChildren(false);
         bar.setElevation(Ui.px(c, 14));
-        bar.setPadding(Ui.px(c, 48), Ui.px(c, 27), Ui.px(c, 48), Ui.px(c, 16));   // inside the TV's safe area
+        bar.setPadding(Ui.px(c, 48), Ui.px(c, 27), Ui.px(c, 48), Ui.px(c, 18));   // inside the TV's safe area
 
         LinearLayout line = Ui.row(c);
         buttons = Ui.row(c);
-        line.setClipChildren(false);               // (the chosen button's hard shadow)
+        line.setClipChildren(false);
         buttons.setClipChildren(false);
         // address box: tells where you are, and OK lets you type another place
         LinearLayout where = Ui.row(c);
@@ -47,18 +46,19 @@ final class Bar extends Overlay {
         LinearLayout texts = Ui.column(c);
         texts.setPadding(Ui.px(c, 12), 0, 0, 0);
         TextView t = Ui.oneLine(Ui.text(c, title, 16, R.color.text, Ui.MEDIUM));
-        TextView a = Ui.oneLine(Ui.text(c, address, 12, R.color.text_dim, Ui.REGULAR));
+        TextView a = Ui.oneLine(Ui.text(c, address, 13, R.color.text_dim, Ui.REGULAR));
         t.setIncludeFontPadding(false);
         a.setIncludeFontPadding(false);
+        a.setPadding(0, Ui.px(c, 3), 0, 0);
         texts.addView(t);
         texts.addView(a);
         where.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Ui.darkWhenFocused(where, 0, new TextView[]{t, a});
-        where.setContentDescription("Search or type an address");
+        where.setContentDescription("Search or enter a web address");
 
         line.addView(buttons);
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, Ui.px(c, HEIGHT), 1);
-        wp.leftMargin = Ui.px(c, 10);
+        wp.leftMargin = Ui.px(c, 12);
         line.addView(where, wp);
         bar.addView(line);
         root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

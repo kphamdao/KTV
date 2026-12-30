@@ -33,18 +33,17 @@ final class Entry extends Overlay {
 
     Entry(Context context, int kind, String title, String subtitle, String hint, String initial,
           String okLabel, Function<String, String> check, Consumer<String> onOk) {
-        super(context, 0xFA0C1324);
+        super(context, 0xFF0C1324);
         c = context;
         this.check = check;
         this.onOk = onOk;
 
         LinearLayout col = Ui.column(c);
-        col.setClipChildren(false);                    // (the box's and the buttons' hard shadows)
         col.setPadding(Ui.px(c, 110), Ui.px(c, 30), Ui.px(c, 110), 0);
         col.addView(Ui.heading(c, title, 30));
         if (subtitle != null) {
             TextView s = Ui.text(c, subtitle, 16, R.color.text_dim, Ui.REGULAR);
-            s.setPadding(0, Ui.px(c, 2), 0, 0);
+            s.setPadding(0, Ui.px(c, 4), 0, 0);
             col.addView(s);
         }
 
@@ -59,7 +58,7 @@ final class Entry extends Overlay {
         edit.setSingleLine(true);
         edit.setTextSize(24);
         edit.setTextColor(c.getColor(R.color.text));
-        edit.setHintTextColor(0x80F7ECD9);
+        edit.setHintTextColor(0x80B8C5E2);
         edit.setHint(hint);
         edit.setPadding(Ui.px(c, 14), 0, Ui.px(c, 8), 0);
         setKind(kind, false);
@@ -79,8 +78,6 @@ final class Entry extends Overlay {
 
         LinearLayout bottom = Ui.row(c);
         chips = Ui.row(c);
-        bottom.setClipChildren(false);                 // (a chosen button's hard shadow)
-        chips.setClipChildren(false);
         bottom.addView(chips, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         bottom.addView(button("Cancel", v -> close()));
         ok = button(okLabel, v -> accept());
@@ -184,9 +181,8 @@ final class Entry extends Overlay {
     }
 
     private void paint(boolean focused) {
-        // The site's way: a field edged with its line; chosen, the yellow edge on a hard blue shadow.
         box.setBackground(new Ui.Plate(c.getColor(R.color.field), c.getColor(focused ? R.color.focus : R.color.line),
-                Ui.px(c, focused ? 3 : 1), Ui.px(c, 8), c.getColor(focused ? R.color.blue : R.color.ink), Ui.px(c, 4)));
+                Ui.px(c, focused ? 3 : 1), Ui.px(c, Ui.CORNER), 0, 0));
     }
 
     private void accept() {

@@ -34,7 +34,7 @@ public final class UpdateReceiver extends BroadcastReceiver {
             String why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Log.w("KBrowser", "update didn't install: " + status + " " + why);
             if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {         // (not when the viewer said no)
-                Toast.makeText(c, "The KTV update didn't install. Try again later from Settings.", Toast.LENGTH_LONG).show();
+                Toast.makeText(c, "The KTV update didn't install. Try again later in Settings > Check for updates.", Toast.LENGTH_LONG).show();
             }
         }
     }

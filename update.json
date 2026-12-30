@@ -1,6 +1,6 @@
 {
-  "versionCode": 39,
-  "versionName": "2.37",
+  "versionCode": 40,
+  "versionName": "2.38",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "My Websites now has sections: Sports & Live TV, and Movies & TV shows. New: BuffStreams and Miruro."
+  "notes": "Easier to read from the couch: clearer headings, rounder menus, grouped settings and simpler wording. The pause and skip symbols show again."
 }

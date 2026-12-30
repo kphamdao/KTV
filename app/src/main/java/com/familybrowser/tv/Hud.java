@@ -30,10 +30,11 @@ import java.util.Locale;
 final class Hud extends FrameLayout {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ImageView symbol;
-    private final TextView skip, time, length, hint, title, site, ends;
-    private final LinearLayout bottom, top;
+    private final TextView skip, time, length, title, site, ends;
+    private final LinearLayout bottom, top, hints;
     private final View dim;
     private final ProgressBar bar;
+    private final GradientDrawable liveDot;        // before "Live"
     private boolean holding;                       // paused: stays until it plays again
     private double left = -1, rate = 1;            // seconds of video left, and how fast it plays (for "Ends at")
     private final Runnable fadeSymbol = this::fadeSymbol;
@@ -56,7 +57,7 @@ final class Hud extends FrameLayout {
         // ---- top: what is playing, the time now and when it ends
         top = Ui.row(c);
         top.setGravity(Gravity.TOP);
-        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xCC000000, 0x00000000}));
+        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xE0000000, 0x99000000, 0x00000000}));
         top.setPadding(px(52), px(30), px(52), px(44));
         LinearLayout what = Ui.column(c);
         title = Ui.oneLine(Ui.text(c, "", 24, R.color.text, Ui.SEMIBOLD));
@@ -75,6 +76,7 @@ final class Hud extends FrameLayout {
         now.setTextColor(c.getColor(R.color.text));
         now.setTypeface(Ui.font(Ui.MEDIUM));
         now.setShadowLayer(px(4), 0, 0, 0xFF000000);
+        now.setGravity(Gravity.END);
         when.addView(now);
         ends = Ui.text(c, "", 15, R.color.text_dim, Ui.REGULAR);
         ends.setShadowLayer(px(3), 0, 0, 0xFF000000);
@@ -99,11 +101,14 @@ final class Hud extends FrameLayout {
 
         // ---- bottom: how far, and the buttons
         bottom = Ui.column(c);
-        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xE6000000, 0x00000000});
+        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xF0000000, 0xC4000000, 0x00000000});
         bottom.setBackground(shade);
-        bottom.setPadding(px(52), px(40), px(52), px(28));
+        bottom.setPadding(px(52), px(56), px(52), px(28));
         LinearLayout line = Ui.row(c);
         time = Ui.text(c, "", 17, R.color.text, Ui.MEDIUM);
+        time.setCompoundDrawablePadding(px(8));
+        liveDot = Ui.round(c, c.getColor(R.color.danger), 5);
+        liveDot.setBounds(0, 0, px(10), px(10));
         length = Ui.text(c, "", 17, R.color.text_dim, Ui.MEDIUM);
         bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
@@ -119,14 +124,16 @@ final class Hud extends FrameLayout {
         line.addView(bar, bp);
         line.addView(length);
         bottom.addView(line);
-        hint = Ui.text(c, "", 14, R.color.text_dim, Ui.REGULAR);
-        hint.setPadding(0, px(12), 0, 0);
-        bottom.addView(hint);
+        hints = Ui.row(c);
+        hints.setPadding(0, px(14), 0, 0);
+        bottom.addView(hints);
         addView(bottom, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     }
 
-    void setHint(String text) {
-        hint.setText(text);
+    /** What the buttons do now: a button, what it does, the next button... */
+    void setHints(String... pairs) {
+        hints.removeAllViews();
+        for (int i = 0; i + 1 < pairs.length; i += 2) Ui.hint(hints, pairs[i], pairs[i + 1], 14, 22);
     }
 
     /** What is playing ("The First Frost Episode 2") and where ("kisskh.co"). */
@@ -144,9 +151,9 @@ final class Hud extends FrameLayout {
         holding = false;
         dim.setVisibility(GONE);
         symbol.animate().cancel();
-        symbol.setAlpha(1);
+        symbol.setAlpha(1f);                           // (1f: a picture's setAlpha(1) means 1 of 255, and it was never seen)
         skip.animate().cancel();
-        skip.setAlpha(1);
+        skip.setAlpha(1f);
         symbol.setVisibility(icon == 0 ? GONE : VISIBLE);
         if (icon != 0) symbol.setImageResource(icon);
         skip.setText(skipped);
@@ -157,7 +164,9 @@ final class Hud extends FrameLayout {
         boolean known = len > 0 && !state.optBoolean("live");
         bar.setVisibility(known ? VISIBLE : INVISIBLE);
         if (known) bar.setProgress((int) (1000 * now / len));
-        time.setText(known ? clock(now) : state.optBoolean("live") ? "Live" : "");
+        boolean live = !known && state.optBoolean("live");
+        time.setText(known ? clock(now) : live ? "Live" : "");
+        time.setCompoundDrawablesRelative(live ? liveDot : null, null, null, null);
         length.setText(known ? clock(len) : "");
         // No "Ends at" for live games, or for a "video" of a few seconds (a live stream's player can say 20 s: seen
         // on CrackStreams' NFL Network): only for things that last (2 minutes or more).

@@ -181,7 +181,7 @@ public final class MainActivity extends Activity {
         ring = new Ring(this);
         root.addView(ring, new FrameLayout.LayoutParams(0, 0));
         nextChip = Ui.text(this, "", 20, R.color.on_focus, Ui.BOLD);
-        nextChip.setBackground(new Ui.Plate(getColor(R.color.focus), 0, 0, 0, getColor(R.color.blue), Ui.px(this, 5)));
+        nextChip.setBackground(new Ui.Plate(getColor(R.color.focus), 0, 0, Ui.px(this, Ui.CORNER), 0, 0));
         nextChip.setPadding(Ui.px(this, 26), Ui.px(this, 12), Ui.px(this, 26), Ui.px(this, 12));
         nextChip.setVisibility(View.GONE);
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -261,14 +261,14 @@ public final class MainActivity extends Activity {
         super.onStart();
         home.refresh();
         if (closedWhileAway != null) {                 // a small box closed it for memory while away (onPageCrashed)
-            toaster.show("The TV needed memory and closed " + closedWhileAway + " while you were away.", 4500);
+            toaster.show(closedWhileAway + " was closed while you were away, to free up memory.", 4500);
             closedWhileAway = null;
         }
         if (reopenWhenBack != null) {                  // closed for memory while away (onPageCrashed)
             String url = reopenWhenBack, host = Hosts.plain(String.valueOf(Uri.parse(url).getHost()));
             reopenWhenBack = null;
             open(url, host);
-            toaster.show("The TV needed memory and closed " + host + ". It's opening again.", 4500);
+            toaster.show(host + " was closed to free up memory. Opening it again\u2026", 4500);
         }
         if (!browsing) refreshList();
         if (waitingRelease != null && Updater.mayInstall(this)) {     // back from allowing KTV to install
@@ -1279,7 +1279,7 @@ public final class MainActivity extends Activity {
             if (host == null || !triedAddresses.add(Hosts.plain(host))) continue;
             android.util.Log.i("KBrowser", "didn't open: " + failed + ", trying " + host);
             openedTileAt = SystemClock.uptimeMillis();
-            toaster.note("Trying " + Hosts.plain(host));
+            toaster.note("Trying " + Hosts.plain(host) + "\u2026");
             browser.load(address);
             return true;
         }
@@ -1396,15 +1396,15 @@ public final class MainActivity extends Activity {
         }
         // The first time: Android's own setting that lets KTV install apps (its updates).
         overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_shield, getColor(R.color.focus)), "Allow KTV to update itself",
-                "The TV's settings open next. Turn on KTV there (\"Allow from this source\"), then press Back.")
+                "The TV's settings open next. Turn on \"Allow from this source\" for KTV, then press Back.")
                 .choice(R.drawable.ic_settings, "Open the TV's settings", () -> {
                     waitingRelease = r;
                     try {
                         startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:" + getPackageName())));
                     } catch (RuntimeException e) {           // (some TVs keep it elsewhere)
-                        toaster.show("In the TV's Settings: Apps, Security & restrictions, Unknown sources: turn on KTV. "
-                                + "Then KTV's Settings, Check for updates.", 9000);
+                        toaster.show("In the TV's settings, go to Apps > Security & restrictions > Unknown sources and turn on KTV. "
+                                + "Then in KTV: Settings > Check for updates.", 9000);
                     }
                 })
                 .choice(R.drawable.ic_close, "Not now", () -> {}));
@@ -1414,7 +1414,7 @@ public final class MainActivity extends Activity {
     private void downloadAndInstall(Updater.Release r) {
         if (updating) return;
         updating = true;
-        toaster.show("Getting KTV " + r.name + "\u2026", 60000);
+        toaster.show("Downloading KTV " + r.name + "\u2026", 60000);
         new Thread(() -> {
             java.io.File apk = Updater.download(this, r);
             boolean handed = false;
@@ -1430,7 +1430,7 @@ public final class MainActivity extends Activity {
             handler.post(() -> {
                 updating = false;
                 toaster.hide();
-                if (!ok) toaster.show("Couldn't get the update. Try again later: Settings, Check for updates.", 5000);
+                if (!ok) toaster.show("The update didn't download. Try again later in Settings > Check for updates.", 5000);
             });
         }, "update").start();
     }
@@ -1438,7 +1438,7 @@ public final class MainActivity extends Activity {
     /** The usual sites hidden from My Websites, each one click from coming back. */
     private void showHidden() {
         Sheet s = new Sheet(this, Ui.icon(this, R.drawable.ic_visibility_off, getColor(R.color.focus)), "Hidden websites",
-                "Back on My Websites with one click.");
+                "Choose one to put it back on My Websites.");
         for (String id : store.hidden()) {
             SiteList.Usual usual = store.usual.get(id);
             if (usual != null) s.choice(R.drawable.ic_add, "Show " + usual.name, () -> showUsual(usual));
@@ -1575,7 +1575,7 @@ public final class MainActivity extends Activity {
             browser.open(url);
         } catch (RuntimeException e) {
             // Happens only when the TV's "Android System WebView" is missing or being updated.
-            toaster.show("The TV's web viewer isn't available right now. Please try again in a minute.", 6000);
+            toaster.show("The TV can't open websites right now. Try again in a minute.", 6000);
             return;
         }
         browsing = true;
@@ -1757,9 +1757,8 @@ public final class MainActivity extends Activity {
         }
         pointer.setHideAfter(3500);
         hud.setTitle(Hosts.name(browser.title(), browser.host(), browser.url()), Hosts.plain(browser.host()));
-        hud.setHint(browser.isFullscreen()
-                ? "OK  Play / pause      ◀ ▶  Skip 10 seconds      ▲  Menu      Back  Leave full screen      Hold Back  My Websites"
-                : "OK  Play / pause      ◀ ▶  Skip 10 seconds      ▲ ▼  Pointer      Hold OK  Menu      Back  Leave full screen");
+        if (browser.isFullscreen()) hud.setHints("OK", "Play or pause", "\u25c0 \u25b6", "Skip 10 seconds", "\u25b2", "Menu", "Back", "Exit full screen");
+        else hud.setHints("OK", "Play or pause", "\u25c0 \u25b6", "Skip 10 seconds", "\u25b2 \u25bc", "Pointer", "Hold OK", "Menu", "Back", "Exit full screen");
         reachVideo(0);
     }
 
@@ -1816,7 +1815,7 @@ public final class MainActivity extends Activity {
         browser.fullScreen(pointer, ok -> {
             if (ok) return;
             if (auto) autoFullDone = false;
-            else toaster.show(browser.emptyPlayer() ? "There's no video to play here yet." : "There is no video on this page.", 3000);
+            else toaster.show(browser.emptyPlayer() ? "There's no video to play here yet." : "There's no video on this page.", 3000);
         });
     }
 
@@ -1833,7 +1832,7 @@ public final class MainActivity extends Activity {
             Streams.Stream found = pickStream(s, browser.stream(), browser.earlierStream(), browser.url());
             if (found == null) {
                 toaster.show(s.optBoolean("empty") ? "There's no video to play here yet."
-                        : "Start the video on the page first, then try the TV player again.", 4500);
+                        : "Start the video on the page first, then open the TV player.", 4500);
                 return;
             }
             int at = s.optBoolean("live") ? 0 : (int) s.optDouble("time", 0);
@@ -1900,13 +1899,13 @@ public final class MainActivity extends Activity {
     private void startZap() {
         zapping = true;
         pointer.showAt(0.5f, 0.5f);
-        toaster.show("Point at what you want gone and press OK. Back cancels.", 8000);
+        toaster.show("Move to what you want to hide and press OK. Press Back to cancel.", 8000);
     }
 
     private void zap() {
         zapping = false;
-        browser.zap(pointer.x(), pointer.y(), what -> toaster.show(what.isEmpty() ? "That can't be removed."
-                : what.trim().isEmpty() ? "Removed for now." : "Removed. It stays gone; Menu, More can bring it back.", 4000));
+        browser.zap(pointer.x(), pointer.y(), what -> toaster.show(what.isEmpty() ? "That can't be hidden."
+                : what.trim().isEmpty() ? "Hidden for now." : "Hidden. To bring it back, open the menu and choose More.", 4000));
     }
 
     /**
@@ -2033,8 +2032,8 @@ public final class MainActivity extends Activity {
             double at = watched.resumeTime(browser.url(), length);
             if (at < 0 || at < now + 30) return;
             browser.video("seek", (int) (at - now), st -> {
-                if (browser.isVideoMode()) hud.show(0, "Carrying on from " + clock(at), st, 4000);
-                else toaster.note("Carrying on from " + clock(at));
+                if (browser.isVideoMode()) hud.show(0, "Continuing from " + clock(at), st, 4000);
+                else toaster.note("Continuing from " + clock(at));
             });
         });
     }
@@ -2179,7 +2178,7 @@ public final class MainActivity extends Activity {
         }
         browser.video("pause", 0, s -> {
             if (browser.isVideoMode()) hud.show(R.drawable.ic_pause, "Still watching? Press OK", s, 0);
-            else toaster.show("Paused: no button pressed for 3 hours. Still watching?", 8000);
+            else toaster.show("Paused after 3 hours. Still watching?", 8000);
             refreshMediaSoon.run();
         });
     }
@@ -2285,7 +2284,7 @@ public final class MainActivity extends Activity {
         if (stuckTries >= 2) return;
         stuckTries++;
         android.util.Log.i("KBrowser", "video stuck at " + (int) t + " s, try " + stuckTries);
-        toaster.show("The video got stuck. Trying again\u2026", 3500);
+        toaster.show("The video froze. Trying again\u2026", 3500);
         if (stuckTries == 1) {
             boolean live = s.optBoolean("live") || s.optDouble("length", 0) <= 0;
             browser.video(live ? "live" : "seek", live ? 0 : -1, null);
@@ -2389,11 +2388,11 @@ public final class MainActivity extends Activity {
             goHome();
             if (forMemory && Device.small) {
                 if (leftAt != 0) closedWhileAway = Hosts.plain(host);            // said when the viewer is back
-                else toaster.show("The TV needed memory and closed " + Hosts.plain(host) + ".", 4500);
+                else toaster.show(Hosts.plain(host) + " was closed to free up memory.", 4500);
                 return;
             }
             if (!again) {
-                toaster.show("That website stopped working. Please open it again.", 5000);
+                toaster.show("The website stopped working. Open it again to continue.", 5000);
                 return;
             }
             lastReopened = now;
@@ -2402,7 +2401,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             open(url, Hosts.plain(host));
-            toaster.show("The TV needed memory and closed " + Hosts.plain(host) + ". It's opening again.", 4500);
+            toaster.show(Hosts.plain(host) + " was closed to free up memory. Opening it again\u2026", 4500);
         }
 
         @Override
@@ -2423,7 +2422,7 @@ public final class MainActivity extends Activity {
             String name = host == null ? "this page" : host;
             Sheet s = new Sheet(MainActivity.this, Ui.icon(MainActivity.this, R.drawable.ic_wifi_off, getColor(R.color.focus)),
                     offline ? "The TV is offline" : "Can't open " + name,
-                    offline ? "It isn't connected to the internet. " + Hosts.plain(name) + " will open by itself when it's back." : reason);
+                    offline ? "There's no internet connection. " + Hosts.plain(name) + " will open when it's back." : reason);
             if (offline) {
                 Runnable stop = Online.whenBack(MainActivity.this, () -> {
                     if (s.stack == null || !browsing) return;
@@ -2434,7 +2433,7 @@ public final class MainActivity extends Activity {
                 s.whenClosed(stop);
             }
             s.choice(R.drawable.ic_refresh, "Try again", () -> browser.load(url));
-            if (secure && !offline) s.choice(R.drawable.ic_language, "Try the older http way", () -> browser.load("http" + url.substring(5)));
+            if (secure && !offline) s.choice(R.drawable.ic_language, "Try a less secure connection", () -> browser.load("http" + url.substring(5)));
             s.choice(R.drawable.ic_home, "My Websites", MainActivity.this::goHome);
             s.ifDismissed(() -> {
                 if (browsing && !browser.goBack()) goHome();
@@ -2448,8 +2447,8 @@ public final class MainActivity extends Activity {
             deadAt = SystemClock.uptimeMillis();
             silentSince = 0;
             if (browser.isVideoMode() || overlays.any()) return;
-            toaster.show(live ? "This stream isn't there right now. Try another link, or another game."
-                    : "This video isn't there right now. Please try again later.", 6000);
+            toaster.show(live ? "This stream isn't available right now. Try another link or another game."
+                    : "This video isn't available right now. Try again later.", 6000);
         }
 
         @Override
@@ -2461,7 +2460,7 @@ public final class MainActivity extends Activity {
             if (browser.isVideoMode()) return;            // nothing over a video that fills the screen
             if (!toldAboutTvPlayer && browser.popupsBlocked() >= 3 && browser.stream() != null) {
                 toldAboutTvPlayer = true;
-                toaster.show("Lots of ads here. The menu's TV player shows the video without them.", 5500);
+                toaster.show("Lots of ads here. To see only the video, open the menu, then More > Watch in the TV player.", 5500);
                 return;
             }
             toaster.note(message);                        // a quiet shield in the corner
@@ -2552,7 +2551,7 @@ public final class MainActivity extends Activity {
         browser.findSearch(r -> {
             if (!browsing || overlays.any()) return;
             if (!r.has("l")) {
-                toaster.show("This page has no search box I can find. Search the web here instead.", 3500);
+                toaster.show("This page has no search box. You can search the web instead.", 3500);
                 showSearch();
                 return;
             }
@@ -2591,15 +2590,19 @@ public final class MainActivity extends Activity {
         String host = browser.host();
         boolean video = browser.isVideoMode();
         String title = Hosts.name(browser.title(), host, browser.url());
-        Bar bar = new Bar(this, HomeScreen.picture(this, icons.get(host), title, 0xFF8A6FA8, 28), title, host, this::showSearch);
+        // A usual site's front page: its name (its title is for search engines: "Get Every streams").
+        SiteList.Usual usual = store.usual.of(host);
+        String path = Uri.parse(String.valueOf(browser.url())).getPath();
+        if (usual != null && (path == null || path.length() <= 1)) title = usual.name;
+        Bar bar = new Bar(this, HomeScreen.picture(this, icons.get(host), title, 0xFF8A6FA8, 28), title, Hosts.plain(host), this::showSearch);
         // My Websites first, with the focus on it: getting back to the start is what the menu is most often for.
         bar.button(R.drawable.ic_home, "My Websites", true, false, this::goHome).startHere();
         if (video) {
-            bar.button(R.drawable.ic_fullscreen_exit, "Leave full screen", true, false, () -> {
+            bar.button(R.drawable.ic_fullscreen_exit, "Exit full screen", true, false, () -> {
                 if (!browser.exitFullscreen() && browser.isFilled()) browser.video("unfill", 0, null);
             }).startHere();                     // during a video, leaving full screen is the likely wish
             if (!videoLive) bar.button(R.drawable.ic_speed, speedLabel(), "Speed", true, true, () -> changeSpeed(bar));
-            if (browser.isFullscreen()) bar.button(R.drawable.ic_tune, "Site's buttons", "Show the site's own buttons", true, false, this::showSiteButtons);
+            if (browser.isFullscreen()) bar.button(R.drawable.ic_tune, "Site controls", "Show the website's own controls", true, false, this::showSiteButtons);
         } else {
             bar.button(R.drawable.ic_arrow_back, "Back", browser.canGoBack(), false, this::pageBack);
             bar.button(R.drawable.ic_search, "Search", "Search this website", true, false, this::searchSite);
@@ -2661,10 +2664,10 @@ public final class MainActivity extends Activity {
                     store.set("zoom:" + site, z >= 200 ? 75 : z + 25);
                     browser.applyZoom();
                 })
-                .choice(R.drawable.ic_live_tv, "Watch in the TV's player", this::tvPlayer)
+                .choice(R.drawable.ic_live_tv, "Watch in the TV player", this::tvPlayer)
                 .more(R.drawable.ic_key, "Saved sign-ins", this::showSignIns)
                 .choice(R.drawable.ic_ink_eraser, "Hide part of the page", this::startZap);
-        if (!store.removed(host).isEmpty()) sheet.choice(R.drawable.ic_undo, "Bring back what was removed", () -> {
+        if (!store.removed(host).isEmpty()) sheet.choice(R.drawable.ic_undo, "Show hidden parts again", () -> {
             store.clearRemoved(host);
             browser.reload();
         });
@@ -2687,8 +2690,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showSearch() {
-        Entry e = new Entry(this, Entry.SEARCH, "Where to?", "Type what you're looking for, or a web address.  Back closes the keyboard.",
-                "Search or address", "", "Go", t -> t.isEmpty() ? "Please type something first." : null,
+        Entry e = new Entry(this, Entry.SEARCH, "Search or go to a website", "Type what you're looking for, or a web address. Press Back to close the keyboard.",
+                "Search or web address", "", "Go", t -> t.isEmpty() ? "Type something first." : null,
                 t -> open(Site.addressOrSearch(t, store.searchUrl()), t));
         for (String end : new String[]{".com", ".org", ".net"}) e.chip(end, () -> e.setText(e.text() + end));
         if (browsing) e.chip("Edit this address", () -> e.setText(browser.url()));
@@ -2766,9 +2769,9 @@ public final class MainActivity extends Activity {
                     boolean ok = vault.save(typed.host, typed.user, typed.pass);
                     toaster.show(ok ? "Saved." : "It couldn't be saved on this TV.", 2500);
                 })
-                .choice(R.drawable.ic_key, update ? "Update, and sign in by itself" : "Save, and sign in by itself", () -> {
+                .choice(R.drawable.ic_key, update ? "Update and sign in automatically" : "Save and sign in automatically", () -> {
                     boolean ok = vault.save(typed.host, typed.user, typed.pass, true);
-                    toaster.show(ok ? "Saved. When " + typed.host + " signs you out, the TV signs in again by itself." : "It couldn't be saved on this TV.", 4500);
+                    toaster.show(ok ? "Saved. When " + typed.host + " signs you out, KTV will sign you back in." : "It couldn't be saved on this TV.", 4500);
                 })
                 .choice(R.drawable.ic_close, "Not now", () -> {})
                 .choice(R.drawable.ic_visibility_off, "Never for this website", () -> vault.setNever(typed.host)));
@@ -2791,7 +2794,7 @@ public final class MainActivity extends Activity {
     private void editSignIn(String host, String user, boolean askAuto, Runnable saved) {
         overlays.show(new Entry(this, Entry.USER, "User name or email", "For " + host, "name@example.com", user, "Next", null,
                 u -> overlays.show(new Entry(this, Entry.PASSWORD, "Password", "For " + host + (u.isEmpty() ? "" : " (" + u + ")"),
-                        "Password", "", "Save", p -> p.isEmpty() ? "Please type the password." : null, p -> {
+                        "Password", "", "Save", p -> p.isEmpty() ? "Type the password." : null, p -> {
                     boolean ok = vault.save(host, u, p);
                     if (!ok) {
                         toaster.show("It couldn't be saved on this TV.", 4000);
@@ -2802,14 +2805,14 @@ public final class MainActivity extends Activity {
                         toaster.show("Sign-in saved. It will be filled in on " + host + ".", 4000);
                         return;
                     }
-                    overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_key, getColor(R.color.focus)), "Sign in by itself?",
-                            "When " + host + " shows you're signed out, the TV can sign in again on its own.")
-                            .choice(R.drawable.ic_check, "Yes, sign in by itself", () -> {
+                    overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_key, getColor(R.color.focus)), "Sign in automatically?",
+                            "When " + host + " signs you out, KTV can sign you back in.")
+                            .choice(R.drawable.ic_check, "Yes, sign in automatically", () -> {
                                 vault.save(host, u, p, true);
-                                toaster.show("Done. " + host + " will sign in by itself.", 3500);
+                                toaster.show("Done. KTV will sign in to " + host + " automatically.", 3500);
                                 handler.postDelayed(autoCheck, 1500);   // the page on screen may be signed out right now
                             })
-                            .choice(R.drawable.ic_close, "No, just fill it in", () -> {
+                            .choice(R.drawable.ic_close, "No, only fill it in", () -> {
                                 vault.save(host, u, p, false);
                                 toaster.show("Sign-in saved. It will be filled in on " + host + ".", 3500);
                             }));
@@ -2819,15 +2822,15 @@ public final class MainActivity extends Activity {
     private void manageSignIns() {
         List<Vault.Login> all = vault.all();
         Sheet s = new Sheet(this, Ui.icon(this, R.drawable.ic_lock, getColor(R.color.focus)), "Saved sign-ins",
-                !vault.isReadable() ? "Older sign-ins could not be read on this TV any more."
-                        : all.isEmpty() ? "None yet. Sign in on a website and the app will offer to save it." : "Encrypted on this TV. Press OK on one to change or remove it.");
+                !vault.isReadable() ? "Older saved sign-ins can't be read on this TV anymore."
+                        : all.isEmpty() ? "None yet. When you sign in on a website, KTV offers to save it." : "Stored encrypted on this TV. Choose one to change or remove it.");
         for (Vault.Login l : all) {
-            s.choice(R.drawable.ic_person, l.host + (l.user.isEmpty() ? "" : "  ·  " + l.user) + (l.auto ? "  ·  signs in by itself" : ""), () -> overlays.show(
+            s.choice(R.drawable.ic_person, l.host + (l.user.isEmpty() ? "" : "  ·  " + l.user) + (l.auto ? "  ·  signs in automatically" : ""), () -> overlays.show(
                     new Sheet(this, Ui.icon(this, R.drawable.ic_key, getColor(R.color.focus)), l.host, l.user)
                             .choice(R.drawable.ic_edit, "Change password", () -> editSignIn(l.host, l.user, false, null))
-                            .choice(R.drawable.ic_key, l.auto ? "Stop signing in by itself" : "Sign in by itself when signed out", () -> {
+                            .choice(R.drawable.ic_key, l.auto ? "Stop signing in automatically" : "Sign in automatically", () -> {
                                 vault.save(l.host, l.user, l.pass, !l.auto);
-                                toaster.show(l.auto ? "It will only be filled in now." : "Done. " + l.host + " will sign in by itself.", 3500);
+                                toaster.show(l.auto ? "KTV will only fill it in from now on." : "Done. KTV will sign in to " + l.host + " automatically.", 3500);
                                 if (!l.auto) handler.postDelayed(autoCheck, 1500);
                             })
                             .danger(R.drawable.ic_delete, "Remove", () -> {
@@ -2965,7 +2968,7 @@ public final class MainActivity extends Activity {
                 autoStarted = 0;
                 quiet(host, 10 * 60000);
                 autoLog("it didn't work");
-                toaster.show("The TV couldn't sign in to " + Hosts.plain(host) + " by itself. Check the saved password in Settings, Saved sign-ins.", 7000);
+                toaster.show("Couldn't sign in to " + Hosts.plain(host) + ". Check the password in Settings > Saved sign-ins.", 7000);
             } else {
                 autoDone(host);
             }
@@ -3000,40 +3003,43 @@ public final class MainActivity extends Activity {
 
     private void showSettings() {
         Sheet settings = new Sheet(this, Ui.icon(this, R.drawable.ic_settings, getColor(R.color.focus)), "Settings", "KTV " + version())
+                .section("Remote")
+                .setting(R.drawable.ic_link, "Arrows", () -> store.on("arrowsJump", true) ? "Jump between links" : "Move the pointer",
+                        () -> store.set("arrowsJump", !store.on("arrowsJump", true)))
                 .setting(R.drawable.ic_tune, "Pointer speed", () -> new String[]{"Slow", "Normal", "Fast"}[store.number("speed", 1)], () -> {
                     store.set("speed", (store.number("speed", 1) + 1) % 3);
                     applyPointerSettings();
                 })
-                .setting(R.drawable.ic_link, "Arrows", () -> store.on("arrowsJump", true) ? "Jump between links" : "Move the pointer",
-                        () -> store.set("arrowsJump", !store.on("arrowsJump", true)))
                 .setting(R.drawable.ic_zoom_in, "Big pointer", () -> store.on("bigpointer", false) ? "On" : "Off", () -> {
                     store.set("bigpointer", !store.on("bigpointer", false));
                     applyPointerSettings();
                 })
-                .setting(R.drawable.ic_shield, "Block ads and pop-ups", () -> store.on("block", true) ? "On" : "Off",
-                        () -> store.set("block", !store.on("block", true)))
-                .setting(R.drawable.ic_fullscreen, "Videos fill the TV", () -> store.on("autofull", true) ? "On" : "Off",
+                .section("Videos")
+                .setting(R.drawable.ic_fullscreen, "Play in full screen", () -> store.on("autofull", true) ? "On" : "Off",
                         () -> store.set("autofull", !store.on("autofull", true)))
                 .setting(R.drawable.ic_pause, "Ask if still watching", () -> store.on("stillWatching", true) ? "After 3 hours" : "Off",
                         () -> store.set("stillWatching", !store.on("stillWatching", true)))
-                .setting(R.drawable.ic_dark_mode, "Darken bright pages", () -> store.on("dark", false) ? "On" : "Off", () -> {
-                    store.set("dark", !store.on("dark", false));
-                    browser.applyDark();
-                })
+                .section("Websites")
+                .setting(R.drawable.ic_shield, "Block ads and pop-ups", () -> store.on("block", true) ? "On" : "Off",
+                        () -> store.set("block", !store.on("block", true)))
                 .setting(R.drawable.ic_language, "Page size", () -> store.number("zoom", 100) + "%", () -> {
                     int z = store.number("zoom", 100);
                     store.set("zoom", z >= 175 ? 75 : z + 25);
                     if (browsing) browser.applyZoom();
                 })
+                .setting(R.drawable.ic_dark_mode, "Darken bright pages", () -> store.on("dark", false) ? "On" : "Off", () -> {
+                    store.set("dark", !store.on("dark", false));
+                    browser.applyDark();
+                })
                 .setting(R.drawable.ic_search, "Search with", () -> store.number("search", 0) == 0 ? "Google" : "DuckDuckGo",
                         () -> store.set("search", 1 - store.number("search", 0)))
                 .more(R.drawable.ic_key, "Saved sign-ins", this::manageSignIns);
         if (!store.hidden().isEmpty()) settings.more(R.drawable.ic_visibility_off, "Hidden websites", this::showHidden);
-        settings.more(R.drawable.ic_refresh, "Check for updates", () -> checkForUpdate(true));
+        settings.section("KTV").more(R.drawable.ic_refresh, "Check for updates", () -> checkForUpdate(true));
         overlays.show(settings
                 .danger(R.drawable.ic_delete, "Clear browsing data", () -> overlays.show(
                         new Sheet(this, Ui.icon(this, R.drawable.ic_delete, getColor(R.color.danger)), "Clear browsing data?",
-                                "Signs you out of websites. Your websites and saved sign-ins stay.")
+                                "This signs you out of websites. My Websites and your saved sign-ins stay.")
                                 .choice(R.drawable.ic_close, "Cancel", () -> {})
                                 .danger(R.drawable.ic_delete, "Clear", () -> {
                                     browser.clearData();
@@ -3049,7 +3055,7 @@ public final class MainActivity extends Activity {
         if (entry != null) {
             overlays.show(new Sheet(this, HomeScreen.picture(this, icons.get(entry.host()), Hosts.plain(entry.host()), 0xFF8A6FA8, 48),
                     entry.title, Hosts.plain(entry.host()) + (entry.left().isEmpty() ? "" : "  \u00b7  " + entry.left()))
-                    .choice(R.drawable.ic_play_arrow, "Carry on watching", () -> carryOn(entry))
+                    .choice(R.drawable.ic_play_arrow, "Continue watching", () -> carryOn(entry))
                     .danger(R.drawable.ic_delete, "Remove from Continue watching", () -> {
                         watched.remove(entry.url);
                         showWatched();
@@ -3083,8 +3089,8 @@ public final class MainActivity extends Activity {
         overlays.show(sheet.danger(site.id == null ? R.drawable.ic_delete : R.drawable.ic_visibility_off, site.id == null ? "Remove" : "Hide", () -> overlays.show(
                         new Sheet(this, HomeScreen.picture(this, icons.get(site.host()), site.name, 0xFF8A6FA8, 48),
                                 (site.id == null ? "Remove " : "Hide ") + site.name + "?", site.id == null
-                                ? "It disappears from My Websites."
-                                : "It disappears from My Websites. Settings, Hidden websites, brings it back.")
+                                ? "You can add it again at any time."
+                                : "To bring it back later, go to Settings > Hidden websites.")
                                 .choice(R.drawable.ic_close, "Keep it", () -> {})
                                 .danger(site.id == null ? R.drawable.ic_delete : R.drawable.ic_visibility_off, site.id == null ? "Remove" : "Hide", () -> {
                                     store.sites.remove(site);
@@ -3095,7 +3101,7 @@ public final class MainActivity extends Activity {
     }
 
     private void addSite() {
-        askName("Name of the website", "", "Next", name -> askAddress(name, "", url -> {
+        askName("Name the website", "", "Next", name -> askAddress(name, "", url -> {
             Site site = new Site(name, url);
             SiteList.Usual usual = store.usual.of(site.host());
             if (usual != null && store.find(usual.id) == null) {   // one of the usual sites, typed in
@@ -3114,7 +3120,7 @@ public final class MainActivity extends Activity {
         int from = store.sites.indexOf(site), to = from + step;
         while (to >= 0 && to < store.sites.size() && !store.section(store.sites.get(to)).equals(store.section(site))) to += step;
         if (from < 0 || to < 0 || to >= store.sites.size()) {
-            toaster.show(to < 0 ? "It is already first." : "It is already last.", 3000);
+            toaster.show(to < 0 ? "It's already first." : "It's already last.", 3000);
             return;
         }
         store.sites.add(to, store.sites.remove(from));
@@ -3127,7 +3133,7 @@ public final class MainActivity extends Activity {
         List<String> names = new java.util.ArrayList<>(store.usual.sections());
         names.add("");                                                      // the viewer's own
         Sheet s = new Sheet(this, HomeScreen.picture(this, icons.get(site.host()), site.name, 0xFF8A6FA8, 48), "Move " + site.name,
-                "Where should it be on My Websites?");
+                "Choose a section of My Websites.");
         for (String name : names) {
             if (name.equals(now)) continue;
             s.choice(R.drawable.ic_arrow_forward, name.isEmpty() ? "Added by you" : name, () -> {
@@ -3146,13 +3152,13 @@ public final class MainActivity extends Activity {
     }
 
     private void askName(String title, String initial, String okLabel, Consumer<String> onOk) {
-        overlays.show(new Entry(this, Entry.NAME, title, "This is what you'll see under the picture.", "For example: BBC News",
-                initial, okLabel, t -> t.isEmpty() ? "Please type a name." : null, onOk));
+        overlays.show(new Entry(this, Entry.NAME, title, "This shows under its picture on My Websites.", "For example: BBC News",
+                initial, okLabel, t -> t.isEmpty() ? "Type a name." : null, onOk));
     }
 
     private void askAddress(String name, String initial, Consumer<String> onOk) {
-        Entry e = new Entry(this, Entry.ADDRESS, "Web address", "Where to find " + name + " on the internet.  Back closes the keyboard, to pick a suggestion.", "For example: bbc.com",
-                initial, "Save", t -> Site.cleanAddress(t) == null ? "Please type an address like bbc.com" : null,
+        Entry e = new Entry(this, Entry.ADDRESS, "Web address", "The web address of " + name + ". Press Back to close the keyboard and pick a suggestion.", "For example: bbc.com",
+                initial, "Save", t -> Site.cleanAddress(t) == null ? "Type an address like bbc.com" : null,
                 t -> onOk.accept(Site.cleanAddress(t)));
         // A quick guess from the name, and the usual endings.
         String guess = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9.]", "");

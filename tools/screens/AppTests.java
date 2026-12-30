@@ -1655,6 +1655,7 @@ public class AppTests {
         assertEquals("The First Frost Episode 2", title.getText().toString());
         assertTrue("when it ends: " + ends.getText(), ends.getVisibility() == View.VISIBLE && ends.getText().toString().startsWith("Ends at "));
         assertEquals("the big pause sign goes after a moment", 0f, symbol.getAlpha(), 0.01f);
+        assertEquals("the sign itself can be seen (it was drawn at 1 of 255)", 255, ((android.widget.ImageView) symbol).getImageAlpha());
         // A skip while paused: still paused, so it stays.
         hud.show(R.drawable.ic_forward_10, "+10 seconds", new JSONObject().put("time", 1210).put("length", 2880), 2200);
         ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.SECONDS);

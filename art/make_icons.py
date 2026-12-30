@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.join(HERE, '..', 'app', 'src', 'main', 'res')
-PIXEL_FONT = os.path.join(HERE, '..', 'app', 'src', 'main', 'assets', 'fonts', 'pixelify.ttf')
+PIXEL_FONT = os.path.join(HERE, 'pixelify.ttf')
 
 SS = 4
 BG, PANEL, LINE, FIELD = (12, 19, 36), (20, 31, 58), (42, 60, 102), (58, 79, 128)

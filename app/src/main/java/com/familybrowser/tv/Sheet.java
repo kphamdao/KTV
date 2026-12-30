@@ -15,7 +15,6 @@ import android.widget.TextView;
 final class Sheet extends Overlay {
     private final Context c;
     private final LinearLayout panel, list, hints;
-    private boolean settings;                  // has a setting (OK changes it) rather than only choices
     private View first;
     private boolean reachedChoice;
     private Runnable onDismiss, onClose;
@@ -24,9 +23,8 @@ final class Sheet extends Overlay {
         super(context, 0x99000000);
         c = context;
         panel = Ui.column(c);
-        // Square, edged with the site's line (the Apple TV's SheetViewController).
-        panel.setBackground(new Ui.Plate(c.getColor(R.color.panel), c.getColor(R.color.line), Ui.px(c, 2), 0, 0, 0));
-        panel.setPadding(Ui.px(c, 24), Ui.px(c, 26), Ui.px(c, 36), Ui.px(c, 18));
+        panel.setBackground(Ui.panel(c, c.getColor(R.color.panel), 20, 0, 0, 20));
+        panel.setPadding(Ui.px(c, 24), Ui.px(c, 30), Ui.px(c, 36), Ui.px(c, 24));
         panel.setElevation(Ui.px(c, 16));
 
         LinearLayout head = Ui.row(c);
@@ -42,11 +40,12 @@ final class Sheet extends Overlay {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView s = Ui.text(c, subtitle, 15, R.color.text_dim, Ui.REGULAR);
             s.setMaxLines(7);
-            s.setLineSpacing(0, 1.15f);
+            s.setPadding(0, Ui.px(c, 2), 0, 0);
+            s.setLineSpacing(0, 1.2f);
             texts.addView(s);
         }
         head.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        head.setPadding(Ui.px(c, 8), 0, 0, Ui.px(c, 12));
+        head.setPadding(Ui.px(c, 16), 0, 0, Ui.px(c, 16));
         panel.addView(head);
 
         ScrollView scroll = new ScrollView(c);
@@ -55,15 +54,22 @@ final class Sheet extends Overlay {
         scroll.setVerticalFadingEdgeEnabled(true);     // a longer list fades out where it goes on
         scroll.setFadingEdgeLength(Ui.px(c, 36));
         list = Ui.column(c);
-        list.setClipChildren(false);               // (the chosen row's hard shadow)
         scroll.addView(list);
         panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         hints = Ui.row(c);
-        hints.setPadding(Ui.px(c, 8), Ui.px(c, 10), 0, 0);
+        hints.setPadding(Ui.px(c, 16), Ui.px(c, 14), 0, 0);
         panel.addView(hints);
 
         root.addView(panel, new FrameLayout.LayoutParams(Ui.px(c, 420),
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+    }
+
+    /** A small heading over the rows that follow. */
+    Sheet section(String name) {
+        TextView t = Ui.text(c, name, 14, R.color.text_dim, Ui.SEMIBOLD);
+        t.setPadding(Ui.px(c, 16), Ui.px(c, list.getChildCount() == 0 ? 0 : 14), 0, Ui.px(c, 6));
+        list.addView(t);
+        return this;
     }
 
     /** A choice that closes the panel. */
@@ -90,7 +96,6 @@ final class Sheet extends Overlay {
 
     /** A setting: OK changes it and the panel stays open. */
     Sheet setting(int icon, String label, Value value, Runnable change) {
-        settings = true;
         return row(icon, label, value.get(), false, v -> {
             change.run();
             LinearLayout row = (LinearLayout) v;
@@ -140,9 +145,8 @@ final class Sheet extends Overlay {
         } else {
             Ui.darkWhenFocused(row, color, new TextView[]{t}, i);
         }
-        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(c, 54));
-        lp.rightMargin = Ui.px(c, 4);             // room for the chosen row's hard shadow
-        lp.bottomMargin = Ui.px(c, 5);
+        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(c, 52));
+        lp.bottomMargin = Ui.px(c, 2);
         list.addView(row, lp);
         if (first == null) first = row;
         return this;
@@ -163,20 +167,11 @@ final class Sheet extends Overlay {
     @Override
     void onShown() {
         if (hints.getChildCount() == 0) {         // what the buttons do, at the bottom (as on the Apple TV)
-            hint("OK", settings ? "Change" : "Choose");
-            hint("Back", "Close");
+            Ui.hint(hints, "OK", "Select", 14, 22);
+            Ui.hint(hints, "Back", "Close", 14, 22);
         }
         panel.setTranslationX(Ui.px(c, 90));
         panel.animate().translationX(0).setDuration(200).setInterpolator(new DecelerateInterpolator());
-    }
-
-    private void hint(String key, String meaning) {
-        LinearLayout.LayoutParams lp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (hints.getChildCount() > 0) lp.leftMargin = Ui.px(c, 22);
-        hints.addView(Ui.keyCap(c, key), lp);
-        TextView t = Ui.text(c, meaning, 14, R.color.text_dim, Ui.REGULAR);
-        t.setPadding(Ui.px(c, 8), 0, 0, 0);
-        hints.addView(t);
     }
 
     @Override

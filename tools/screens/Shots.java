@@ -140,11 +140,16 @@ public class Shots {
         FrameLayout screen = new FrameLayout(c);
         screen.addView(home(c, false).view);
         Sheet s = new Sheet(c, Ui.icon(c, R.drawable.ic_settings, c.getColor(R.color.focus)), "Settings", "KTV 2.21")
-                .setting(R.drawable.ic_tune, "Pointer speed", () -> "Normal", () -> {})
+                .section("Remote")
                 .setting(R.drawable.ic_link, "Arrows", () -> "Jump between links", () -> {})
+                .setting(R.drawable.ic_tune, "Pointer speed", () -> "Normal", () -> {})
+                .setting(R.drawable.ic_zoom_in, "Big pointer", () -> "Off", () -> {})
+                .section("Videos")
+                .setting(R.drawable.ic_fullscreen, "Play in full screen", () -> "On", () -> {})
+                .setting(R.drawable.ic_pause, "Ask if still watching", () -> "After 3 hours", () -> {})
+                .section("Websites")
                 .setting(R.drawable.ic_shield, "Block ads and pop-ups", () -> "On", () -> {})
-                .more(R.drawable.ic_key, "Saved sign-ins", () -> {})
-                .danger(R.drawable.ic_delete, "Clear browsing data", () -> {});
+                .more(R.drawable.ic_key, "Saved sign-ins", () -> {});
         screen.addView(s.root);
         save(screen, "settings-unfocused");
         pick(s.root, 1);
@@ -161,7 +166,7 @@ public class Shots {
                 .button(R.drawable.ic_home, "My Websites", true, false, () -> {})
                 .button(R.drawable.ic_arrow_back, "Back", true, false, () -> {})
                 .button(R.drawable.ic_refresh, "Reload", true, false, () -> {})
-                .button(R.drawable.ic_fullscreen, "Full-screen video", true, false, () -> {});
+                .button(R.drawable.ic_fullscreen, "Full screen", true, false, () -> {});
         b.label("My Websites");
         screen.addView(b.root);
         pick(b.root, 1);
@@ -253,7 +258,7 @@ public class Shots {
         screen.addView(picture);
         Hud hud = new Hud(c);
         hud.setTitle("The First Frost Episode 2", "kisskh.co");
-        hud.setHint("OK  Play / pause      \u25c0 \u25b6  Skip 10 seconds      \u25b2  Menu      Back  Leave full screen      Hold Back  My Websites");
+        hud.setHints("OK", "Play or pause", "\u25c0 \u25b6", "Skip 10 seconds", "\u25b2", "Menu", "Back", "Exit full screen");
         screen.addView(hud);
         org.json.JSONObject s = new org.json.JSONObject().put("time", 1234).put("length", 2880).put("playing", false);
         hud.paused(s);

@@ -106,4 +106,4 @@ Keep the key safe: Android only installs an update over KTV when it is signed wi
 
 ## License
 
-MIT: see `LICENSE`. Fonts: Figtree and Pixelify Sans, under the SIL Open Font License (`app/src/main/assets/fonts/`).
+MIT: see `LICENSE`. Fonts: Figtree (`app/src/main/assets/fonts/`) and, for the icon, Pixelify Sans (`art/`), under the SIL Open Font License.

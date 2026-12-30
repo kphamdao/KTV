@@ -53,7 +53,7 @@ final class NightSky extends Drawable {
         for (int i = 0; i < count; i++) {
             float x = next(seed) * w, y = next(seed) * h;
             int colour = (int) (next(seed) * 3) % 3 == 2 ? YELLOW : CREAM;
-            float alpha = 0.2f + next(seed) * 0.55f;
+            float alpha = 0.10f + next(seed) * 0.26f;      // (faint: they lie behind words, and looked like stray dots)
             x = Math.round(x / dot) * dot;
             y = Math.round(y / dot) * dot;
             if (i % 9 == 0) {                      // a few twinkle, slowly, each at its own pace
@@ -97,7 +97,7 @@ final class NightSky extends Drawable {
             float pace = twinkle[i + 4], t = (seconds + twinkle[i + 5]) % (2 * pace) / pace;   // 0..2: down and back
             float fade = t < 1 ? t : 2 - t;
             float eased = fade * fade * (3 - 2 * fade);
-            float alpha = twinkle[i + 3] + (0.08f - twinkle[i + 3]) * eased;
+            float alpha = twinkle[i + 3] + (0.04f - twinkle[i + 3]) * eased;
             star.setColor((int) twinkle[i + 2] | ((int) (alpha * 255) << 24));
             float x = b.left + twinkle[i], y = b.top + twinkle[i + 1];
             canvas.drawRect(x, y, x + dot, y + dot, star);

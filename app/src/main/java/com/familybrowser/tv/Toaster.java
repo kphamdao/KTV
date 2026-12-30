@@ -16,12 +16,13 @@ final class Toaster extends FrameLayout {
 
     Toaster(Context c) {
         super(c);
-        setClipChildren(false);                        // (the message's hard shadow)
         pill = Ui.row(c);
-        pill.setBackground(new Ui.Plate(0xF5141F3A, c.getColor(R.color.line), Ui.px(c, 1), 0, c.getColor(R.color.ink), Ui.px(c, 4)));
+        pill.setBackground(new Ui.Plate(0xF5141F3A, c.getColor(R.color.line), Ui.px(c, 1), Ui.px(c, 14), 0, 0));
         pill.setPadding(Ui.px(c, 26), Ui.px(c, 13), Ui.px(c, 26), Ui.px(c, 14));
         text = Ui.text(c, "", 19, R.color.text, Ui.MEDIUM);
         text.setGravity(Gravity.CENTER);
+        text.setLineSpacing(0, 1.15f);
+        text.setMaxWidth(Ui.px(c, 640));               // (long ones break into two lines the eye can follow)
         pill.addView(text);
         pill.setVisibility(GONE);
         LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -31,7 +32,7 @@ final class Toaster extends FrameLayout {
 
         // The quiet one: a small shield in the top corner, inside the TV's safe margins.
         badge = Ui.row(c);
-        badge.setBackground(new Ui.Plate(0xE0141F3A, c.getColor(R.color.line), Ui.px(c, 1), 0, 0, 0));
+        badge.setBackground(new Ui.Plate(0xE0141F3A, c.getColor(R.color.line), Ui.px(c, 1), Ui.px(c, Ui.CORNER), 0, 0));
         badge.setPadding(Ui.px(c, 12), Ui.px(c, 7), Ui.px(c, 16), Ui.px(c, 8));
         badge.addView(Ui.icon(c, R.drawable.ic_shield, c.getColor(R.color.focus)), Ui.lp(Ui.px(c, 20), Ui.px(c, 20)));
         badgeText = Ui.text(c, "", 16, R.color.text_dim, Ui.MEDIUM);

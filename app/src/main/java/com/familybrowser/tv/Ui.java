@@ -22,14 +22,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Small helpers so every screen uses the same fonts, colors and shapes, KTV's look: a navy night, panels edged with thin lines, square corners (softly rounded
- * tiles), hard offset shadows (near-black, or blue under what's chosen), cream text, yellow for whatever is chosen,
- * Pixelify Sans for headings and Figtree for the rest. (The Apple TV's points are these dp doubled.)
+ * Small helpers so every screen uses the same fonts, colors and shapes, KTV's look: a navy night, panels edged with thin lines, softly rounded corners,
+ * cream text, yellow for whatever is chosen, Figtree throughout. (The Apple TV's points are these dp doubled.)
  */
 final class Ui {
     static final int REGULAR = 0, MEDIUM = 1, BOLD = 2, SEMIBOLD = 3;
     private static final Typeface[] FONTS = new Typeface[4];
-    private static Typeface pixel;
+    /** How round things are (dp): rows, buttons, fields, messages. */
+    static final int CORNER = 10;
 
     private Ui() {}
 
@@ -50,32 +50,28 @@ final class Ui {
             }
             FONTS[i] = font != null ? font : i == 0 ? Typeface.DEFAULT : Typeface.DEFAULT_BOLD;
         }
-        try {
-            pixel = Build.VERSION.SDK_INT >= 26
-                    ? new Typeface.Builder(assets, "fonts/pixelify.ttf").setFontVariationSettings("'wght' 700").build()
-                    : Typeface.createFromAsset(assets, "fonts/pixelify.ttf");
-        } catch (RuntimeException e) {
-            pixel = null;                       // Figtree instead
-        }
     }
 
     static Typeface font(int weight) {
         return FONTS[weight] != null ? FONTS[weight] : Typeface.DEFAULT;
     }
 
-    /** Pixelify Sans (the site's pixel face), for headings; bold Figtree if it isn't there. */
-    static Typeface pixel() {
-        return pixel != null ? pixel : font(BOLD);
-    }
-
-    /** A heading in the site's way: pixel letters with a hard near-black shadow. */
+    /** A heading. (Pixel letters were hard to read from the couch: a C looked like an O, a 2 like an 8.) */
     static TextView heading(Context c, CharSequence value, float sp) {
         TextView t = text(c, value, sp, R.color.text, BOLD);
-        t.setTypeface(pixel());
-        t.setFontFeatureSettings("'liga' 0");      // (its joined "fi" reads as an A: "crackstreams.A")
-        float d = sp * 0.07f * c.getResources().getDisplayMetrics().density;
-        t.setShadowLayer(0.01f, d, d, c.getColor(R.color.ink));       // (a radius of 0 would draw no shadow)
+        t.setLineSpacing(0, 1.05f);
         return t;
+    }
+
+    /** What the remote's buttons do ("OK  Open"), added to a row of them. */
+    static void hint(LinearLayout row, String key, String meaning, float sp, float gapDp) {
+        Context c = row.getContext();
+        LinearLayout.LayoutParams lp = lp(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (row.getChildCount() > 0) lp.leftMargin = px(c, gapDp);
+        row.addView(keyCap(c, key), lp);
+        TextView t = text(c, meaning, sp, R.color.text_dim, REGULAR);
+        t.setPadding(px(c, 8), 0, 0, 0);
+        row.addView(t);
     }
 
     /** A remote button's name as a key cap, for the hints along the bottom ("OK  Open"). */
@@ -83,7 +79,7 @@ final class Ui {
         TextView cap = text(c, key, 13, R.color.text, BOLD);
         cap.setGravity(android.view.Gravity.CENTER);
         cap.setPadding(px(c, 10), px(c, 2), px(c, 10), px(c, 3));
-        cap.setBackground(new Plate(c.getColor(R.color.panel), c.getColor(R.color.line), px(c, 1), 0, 0, 0));
+        cap.setBackground(new Plate(c.getColor(R.color.panel), c.getColor(R.color.line), px(c, 1), px(c, 5), 0, 0));
         return cap;
     }
 
@@ -177,6 +173,15 @@ final class Ui {
         return v;
     }
 
+    /** A panel at the screen's edge: rounded only where it meets the page. Radii in dp: top left, top right, bottom right, bottom left. */
+    static GradientDrawable panel(Context c, int color, float tl, float tr, float br, float bl) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        float a = px(c, tl), b = px(c, tr), d = px(c, br), e = px(c, bl);
+        g.setCornerRadii(new float[]{a, a, b, b, d, d, e, e});
+        return g;
+    }
+
     static GradientDrawable round(Context c, int color, float radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
@@ -185,15 +190,14 @@ final class Ui {
     }
 
     /**
-     * A button or row's background: chosen, it turns the site's yellow on a hard near-black shadow (square, as the
-     * site; the Apple TV's PillControl). The shadow is drawn outside the view: its parent must not clip it.
+     * A button or row's background: chosen, it turns yellow.
      */
     static Drawable focusable(Context c, int normalColor) {
-        Drawable on = new Plate(c.getColor(R.color.focus), 0, 0, 0, c.getColor(R.color.ink), px(c, 3));
+        Drawable on = new Plate(c.getColor(R.color.focus), 0, 0, px(c, CORNER), 0, 0);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, on);
         s.addState(new int[]{android.R.attr.state_selected}, on);
-        s.addState(new int[]{}, new Plate(normalColor, 0, 0, 0, 0, 0));
+        s.addState(new int[]{}, new Plate(normalColor, 0, 0, px(c, CORNER), 0, 0));
         return s;
     }
 
@@ -204,7 +208,7 @@ final class Ui {
         return v;
     }
 
-    /** Text and icons turn dark on the cream focus background. */
+    /** Text and icons turn dark on the yellow of what's chosen. */
     static void darkWhenFocused(View row, int normalColor, TextView[] texts, ImageView... icons) {
         View.OnFocusChangeListener l = (v, focused) -> {
             int dark = row.getContext().getColor(R.color.on_focus);

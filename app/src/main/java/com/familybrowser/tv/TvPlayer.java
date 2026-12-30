@@ -80,7 +80,7 @@ final class TvPlayer extends Overlay implements SurfaceHolder.Callback {
         busy = new ProgressBar(c);
         root.addView(busy, new FrameLayout.LayoutParams(Ui.px(c, 64), Ui.px(c, 64), Gravity.CENTER));
         hud = new Hud(c);
-        hud.setHint("OK  Play / pause      \u25c0 \u25b6  Skip 10 seconds      Back  Return to the page");
+        hud.setHints("OK", "Play or pause", "\u25c0 \u25b6", "Skip 10 seconds", "Back", "Return to the page");
         root.addView(hud);
     }
 
