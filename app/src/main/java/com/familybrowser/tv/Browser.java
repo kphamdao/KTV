@@ -723,7 +723,7 @@ class Browser implements Pointer.Target {
         boolean link = href.startsWith("http") && !lastProbe.optBoolean("trap") && address != null
                 && !withoutPart(href).equals(withoutPart(address));
         if (link) clickedOn.put(step(), href);
-        else if (!landedWords.isEmpty() && !lastProbe.optBoolean("player")) clickedOn.put(step(), WORDS + landedWords);
+        else if (!landedWords.isEmpty() && !lastProbe.optBoolean("frame")) clickedOn.put(step(), WORDS + landedWords);     // (a button over a moving picture too)
         return link;
     }
 
@@ -791,9 +791,22 @@ class Browser implements Pointer.Target {
         });
     }
 
+    /**
+     * The video's subtitles above the bar that shows how far it is while that's up (they lay under it, both unreadable),
+     * and back down after. The browser's own subtitles, and those the usual players draw themselves.
+     */
+    void liftSubtitles(boolean up) {
+        if (webView == null) return;
+        run("(function(up){var s=document.getElementById('fb-lift');if(!up){if(s)s.remove();return 1;}if(s)return 1;"
+                + "s=document.createElement('style');s.id='fb-lift';s.textContent='video::-webkit-media-text-track-container,.jw-captions,"
+                + ".vjs-text-track-display,.shaka-text-container,.plyr__captions,.art-subtitle,.dplayer-subtitle,.media-captions,"
+                + "[data-media-captions]{transform:translateY(-18vh)!important}';(document.head||document.documentElement).appendChild(s);"
+                + "return 1;})(" + up + ")", null);
+    }
+
     /** Asks the guard scripts inside frames; their answers need a moment to arrive. */
     private void framedVideo(String command, int number, JSONObject page, Consumer<JSONObject> answer) {
-        run(Scripts.guardCall("ask('" + command + "'," + number + ")"), null);
+        run(Scripts.guardCall("ask('" + ("start".equals(command) ? "begin" : command) + "'," + number + ")"), null);
         later(170, () -> run(Scripts.guardCall("answer()"), raw -> {
             JSONObject state = Scripts.result(raw);
             try {

@@ -344,11 +344,28 @@
     return { found: true, playing: !v.paused && !v.ended, time: v.currentTime, length: isFinite(v.duration) ? v.duration : 0, live: v.duration === Infinity,
       muted: v.muted || v.volume === 0, rate: v.playbackRate, size: area(v.getBoundingClientRect()), src: /^https?:/.test(v.currentSrc) ? v.currentSrc : '' };
   }
+  // Google TV's "start": the player's own way first (Miruro's kept its cover picture over the playing video otherwise):
+  // the player element's play(), or its play button in the middle; the video itself if that did nothing.
+  function begin(v) {
+    var own = v.closest && v.closest('media-player,media-controller,mux-player,vm-player'), r = v.getBoundingClientRect(), e, b, p;
+    try {
+      if (own && typeof own.play === 'function') p = own.play();
+      else {
+        e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        b = e && e !== v && e.closest('button,[role=button],[class*="play" i]');
+        if (b && b.getBoundingClientRect().width < r.width / 2 && /play/i.test(b.className + ' ' + b.getAttribute('aria-label') + ' ' + b.title)) b.click();
+        else p = v.play();
+      }
+      if (p && p.catch) p.catch(function () {});
+    } catch (x) { /* the video itself, below */ }
+    setTimeout(function () { if (v.isConnected && v.paused && !v.ended) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } }, 1500);
+  }
   function video(cmd, n) {
     var v = bestVideo(), p;
     if (!v) return null;
     if (cmd === 'toggle') { if (v.paused) p = v.play(); else v.pause(); }
     if (cmd === 'play' || cmd === 'start') p = v.play();
+    if (cmd === 'begin' && v.paused) begin(v);
     if (cmd === 'pause') v.pause();
     if (cmd === 'sound') { v.muted = false; if (v.volume < 0.3) v.volume = 1; }
     if (cmd === 'seek' && isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration - 0.5, v.currentTime + n));

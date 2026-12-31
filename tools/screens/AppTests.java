@@ -508,9 +508,58 @@ public class AppTests {
         idle();
         assertNotNull(home.selectedWatched());                  // just watched: the outline is on it
         press(a, KeyEvent.KEYCODE_MENU);
-        assertTrue(top(a), top(a).contains("X Episode 2") && top(a).contains("min left"));
-        choose(a, "Remove from Continue watching");
+        assertFalse("nothing is asked", overlays(a).any());
         assertTrue(w.all().isEmpty());
+        assertNull(home.selectedWatched());
+    }
+
+    // A usual site that loads but shows nothing: once more by itself, then the viewer is told.
+    @Test
+    public void aPageThatStaysEmptyIsLoadedAgainOnceThenSaidSo() throws Exception {
+        MainActivity a = start();
+        call(a, "openSite", store(a).sites.get(0));
+        Loading loading = get(a, "loading");
+        set(a, "paintedAt", android.os.SystemClock.uptimeMillis() - 9500);
+        set(a, "saidEmptyAt", android.os.SystemClock.uptimeMillis());
+        assertTrue("covered at first", loading.covering());
+        assertTrue("one of the usual sites", (boolean) (Boolean) call(get(a, "browser"), "knownSite"));
+        call(a, "uncover");
+        assertTrue("not shown empty", loading.covering());
+        assertTrue("loaded again", (boolean) (Boolean) get(a, "emptyBefore"));
+        assertFalse("not yet", overlays(a).any());
+        assertTrue((boolean) (Boolean) call(a, "stayedEmpty"));
+        assertTrue(top(a), top(a).contains("isn't loading") && top(a).contains("Try again") && top(a).contains("My Websites"));
+        choose(a, "My Websites");
+        assertFalse((boolean) (Boolean) get(a, "browsing"));
+    }
+
+    // A click counts for the page it was made on: the next page's video is started even if the click was over a moving picture.
+    @Test
+    public void aClickCountsOnlyForThePageItWasMadeOn() throws Exception {
+        MainActivity a = start();
+        call(a, "openSite", store(a).sites.get(0));
+        call(a, "pressPage");
+        assertEquals(call(a, "thisPage"), get(a, "clickedOnPage"));
+        call(a, "openSite", store(a).sites.get(1));
+        assertNotEquals(call(a, "thisPage"), get(a, "clickedOnPage"));
+    }
+
+    // Stars that shine keep to the open sky: not on or beside cards and words.
+    @Test
+    public void shiningStarsKeepToTheOpenSky() throws Exception {
+        MainActivity a = start();
+        HomeScreen home = get(a, "home");
+        NightSky.Sky sky = get(home.view.getBackground(), "free");
+        int open = 0, w = home.view.getWidth(), h = home.view.getHeight();
+        assertTrue(w > 0 && h > 0);
+        List<View> tiles = get(home, "tiles");
+        for (View t : tiles) {
+            int[] at = new int[2];
+            t.getLocationInWindow(at);
+            if (t.getHeight() > 0 && at[1] + t.getHeight() < h) assertFalse(sky.at(at[0] + t.getWidth() / 2f, at[1] + t.getHeight() / 2f));
+        }
+        for (int x = 0; x < w; x += w / 40) for (int y = 0; y < h; y += h / 30) if (sky.at(x, y)) open++;
+        assertTrue("room to shine: " + open, open > 200);
     }
 
     // ------------------------------------------------------------ streams hidden in pictures (StreamEast's games)
@@ -770,6 +819,33 @@ public class AppTests {
         ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertFalse(heard.wasResourcePlayed(R.raw.tick));
+        // Settings: each press the next loudness, and heard at once; round to Off again.
+        call(a, "showSettings");
+        for (String next : new String[]{"Soft", "Medium", "Loud", "Off"}) {
+            heard.clearPlayed();
+            ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+            View row = null;
+            for (String now : Sounds.LEVELS) if (row == null) row = findRow(overlays(a).top().root, "Sound when moving", now);
+            assertNotNull(top(a), row);
+            row.performClick();
+            idle();
+            assertNotNull(next + " in: " + top(a), findRow(overlays(a).top().root, "Sound when moving", next));
+            assertEquals(next, !next.equals("Off"), heard.wasResourcePlayed(R.raw.tick));
+        }
+    }
+
+    /** The settings row with this name and value. */
+    private static View findRow(View v, String name, String value) {
+        if (v.isClickable() && v.hasOnClickListeners()) {
+            StringBuilder b = new StringBuilder();
+            words(v, b);
+            return b.indexOf(name) >= 0 && b.indexOf(value) >= 0 ? v : null;
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            View f = findRow(((ViewGroup) v).getChildAt(i), name, value);
+            if (f != null) return f;
+        }
+        return null;
     }
 
     // ------------------------------------------------------------ updates

@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "2.42",
+  "versionCode": 45,
+  "versionName": "2.43",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "A softer, quieter sound when you move around the main screen."
+  "notes": "Miruro shows start by themselves. A gentler sound, with Off, Soft, Medium and Loud in Settings. Subtitles stay clear of the bar. More shining stars. Hold OK removes a show from Continue watching right away."
 }

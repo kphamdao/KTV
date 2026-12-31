@@ -1,7 +1,8 @@
 """Makes the soft sound of moving on My Websites (app/src/main/res/raw/tick.wav): python3 art/make_tick.py
 
 A muffled "thut": a puff of dull noise, like a fingertip on felt, over a low bump that sinks as it lands and stops short.
-(A clear note with a sharp start, and another pitch for up and down, sounded like bongos.) No other files used. The file
+(A clear note with a sharp start, and another pitch for up and down, sounded like bongos; a bump much lower than this
+one can't be heard from a TV's own speakers.) No other files used. The file
 is louder than it's played: Sounds.java sets how loud."""
 import math, os, random, struct, wave
 
@@ -32,13 +33,13 @@ def shape(t, rise, fade):                                       # eases in, dies
 def sound():
     random.seed(4)                                              # (the same noise every time)
     n = int(RATE * LONG)
-    noise = lowpass([random.uniform(-1, 1) for _ in range(n)], 560, 3)
+    noise = lowpass([random.uniform(-1, 1) for _ in range(n)], 760, 3)
     noise = [a - b for a, b in zip(noise, lowpass(noise, 120, 1))]
     top, turn, out = loudest(noise), 0, []
     for i in range(n):
         t = i / RATE
-        turn += 2 * math.pi * 135 * (1 + 0.35 * math.exp(-t / 0.012)) / RATE
-        bump = (math.sin(turn) + 0.12 * math.sin(2 * turn)) * shape(t, 0.007, 0.022)
+        turn += 2 * math.pi * 205 * (1 + 0.3 * math.exp(-t / 0.012)) / RATE
+        bump = (math.sin(turn) + 0.2 * math.sin(2 * turn)) * shape(t, 0.006, 0.018)
         puff = noise[i] / top * shape(t, 0.005, 0.009)
         out.append(0.66 * bump + 0.34 * puff)
     top = loudest(out)

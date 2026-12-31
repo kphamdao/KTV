@@ -134,7 +134,10 @@ public final class MainActivity extends Activity {
     private int backsInARow;
     private final Set<String> noticed = new HashSet<>();
     private final Set<String> noAutoFull = new HashSet<>();   // sites where Back undid "auto full screen"
-    private boolean autoFullDone, startTried;
+    private boolean autoFullDone;
+    private int startTries;                 // how often this page's waiting video was started, and when last
+    private long startedAt;
+    private boolean ranHere;                // this page's video has played: paused now, it's the viewer's doing
     private long silentSince;               // a player in a frame that hasn't answered since then (0: none)
     private long deadAt;                    // when this page's player turned out not to be there
     private int soundPage;
@@ -177,6 +180,7 @@ public final class MainActivity extends Activity {
         pointerView = new PointerView(this);
         pointerView.setVisibility(View.GONE);
         hud = new Hud(this);
+        hud.whenShown(on -> browser.liftSubtitles(on));
         loading = new Loading(this);
         toaster = new Toaster(this);
         for (View v : new View[]{home.view, page, full, loading, hud}) root.addView(v, matchParent());
@@ -573,7 +577,12 @@ public final class MainActivity extends Activity {
             default:            home.move(0, 1);
         }
         boolean moved = area != home.area() || at != home.selected();       // (not at the end of a row: nothing to hear)
-        if (moved && store.on("moveSound", true)) sounds.move();
+        if (moved) sounds.move(moveSound());
+    }
+
+    /** How loud moving about on My Websites is (Sounds.LEVELS). */
+    private int moveSound() {
+        return store.number("moveSoundLevel", store.on("moveSound", true) ? Sounds.MEDIUM : 0);     // (2.41 and 2.42 kept only on or off)
     }
 
     private void browseOk(KeyEvent event) {
@@ -635,6 +644,7 @@ public final class MainActivity extends Activity {
         clicksAgain = 0;
         wentBack = false;
         lastClick = SystemClock.uptimeMillis();
+        clickedOnPage = thisPage();
         float[] near = browser.nearMiss(pointer.x(), pointer.y());
         if (near != null) pointer.moveTo(near[0], near[1]);   // just missed a link or button: land on it
         else if (!ring.isOn()) pointer.moveTo(pointer.x(), pointer.y());     // (the outline has gone: show where OK goes)
@@ -871,7 +881,10 @@ public final class MainActivity extends Activity {
                 android.graphics.RectF box = ring.box();
                 float dx = Math.abs((float) j.optDouble("l") * root.getWidth() - box.left);
                 float dy = Math.abs((float) j.optDouble("t") * root.getHeight() - box.top);
-                if (dx > 5 || dy > 5) landOn(j);                                   // it moved: along with it
+                if (dx > 5 || dy > 5) {                                            // it moved: along with it
+                    if (!clicked && settled()) livelyPage = browser.pageNumber();
+                    landOn(j);
+                }
             } else if (backAgain()) {
                 return;
             } else if (j.has("off")) {
@@ -886,7 +899,8 @@ public final class MainActivity extends Activity {
     // When to look after what is outlined (ms after it was landed on, or clicked), then every FOLLOW_MS: a page can change
     // at any time. One look at a time, for as long as the outline shows.
     private static final int[] LANDED_LOOKS = {90, 1000, 2500}, CLICKED_LOOKS = {700, 1800};     // (menus close with a little animation)
-    private static final int FOLLOW_MS = 4000;
+    private static final int FOLLOW_MS = 4000, LIVELY_MS = 900;
+    private int livelyPage = -1;            // a page that moves or changes what is outlined by itself (a rotating banner): looked at more often
     private int[] followLooks = LANDED_LOOKS;
     private int followed;                   // how many of those are done
     private long followFrom;
@@ -901,7 +915,8 @@ public final class MainActivity extends Activity {
     private void followNext() {
         handler.removeCallbacks(ringFollow);
         long now = SystemClock.uptimeMillis();
-        long next = followed < followLooks.length ? followFrom + followLooks[followed++] : now + FOLLOW_MS;
+        long next = followed < followLooks.length ? followFrom + followLooks[followed++]
+                : now + (livelyPage == browser.pageNumber() ? LIVELY_MS : FOLLOW_MS);
         handler.postAtTime(ringFollow, Math.max(next, now + 50));
     }
 
@@ -929,7 +944,8 @@ public final class MainActivity extends Activity {
                 landOn(p);
                 return;
             }
-            if (presses == startPresses && lastClick < startFrom) {
+            if (settled()) livelyPage = browser.pageNumber();
+            else if (presses == startPresses && lastClick < startFrom) {
                 hideRing(false);
                 newStart(300);                                  // the page is still filling in
                 return;
@@ -940,6 +956,11 @@ public final class MainActivity extends Activity {
                 else hideRing(false);                           // (the next arrow goes on from here)
             });
         });
+    }
+
+    /** The page has been here a while: what changes now isn't the page still filling in. */
+    private boolean settled() {
+        return SystemClock.uptimeMillis() - startFrom > 6000;
     }
 
     // ---- where to begin on a page
@@ -1142,8 +1163,8 @@ public final class MainActivity extends Activity {
             if (!wentBack || !onPage() || mine != presses) return;          // the viewer moved on
             if (r.has("l")) {
                 wentBack = false;
-                if (!backStep().equals(backTo)) {
-                    backTo = backStep();
+                if (!thisPage().equals(backTo)) {
+                    backTo = thisPage();
                     backPresses = presses;
                     backUntil = SystemClock.uptimeMillis() + 5000;
                 }
@@ -1168,7 +1189,7 @@ public final class MainActivity extends Activity {
      * comes back. Then what was opened from it is looked for again, before beginning anew at the page's first thing.
      */
     private boolean backAgain() {
-        if (!backStep().equals(backTo) || SystemClock.uptimeMillis() > backUntil || presses != backPresses) return false;
+        if (!thisPage().equals(backTo) || SystemClock.uptimeMillis() > backUntil || presses != backPresses) return false;
         if (!wentBack) {
             wentBack = true;
             backWhereItWas(4);
@@ -1176,9 +1197,9 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    /** This page (some sites go from page to page without loading: the address too). */
-    private String backStep() {
-        return browser.pageNumber() + " " + browser.url();
+    /** This page (some sites go from page to page without loading: the address too, without its #part). */
+    private String thisPage() {
+        return browser.pageNumber() + " " + browser.url().replaceFirst("#.*", "");
     }
 
     private int backLooks;
@@ -1573,6 +1594,8 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(uncoverSoon);
         if (stillUp || !browsing) return;                      // the show's picture is up: the pointer comes with the page
         if (!loading.covering() || SystemClock.uptimeMillis() - paintedAt > (browser.knownSite() ? DRAWN_AT_MOST_KNOWN_MS : DRAWN_AT_MOST_MS)) {
+            // (Only when the page itself said so just now: one too busy to answer isn't empty.)
+            if (loading.covering() && browser.knownSite() && SystemClock.uptimeMillis() - saidEmptyAt < 2000 && stayedEmpty()) return;
             uncoverNow();
             return;
         }
@@ -1580,9 +1603,43 @@ public final class MainActivity extends Activity {
         browser.drawn(yes -> {
             if (stillUp || !browsing || !loading.covering()) return;
             handler.removeCallbacks(uncoverSoon);
-            if (yes) uncoverNow();
-            else handler.postDelayed(uncoverSoon, 150);
+            if (yes) {
+                uncoverNow();
+            } else {
+                saidEmptyAt = SystemClock.uptimeMillis();
+                handler.postDelayed(uncoverSoon, 150);
+            }
         });
+    }
+
+    private long saidEmptyAt;               // when the page last said it has nothing to show
+    private final Runnable openedLongAgo = () -> {
+        if (loading.covering()) uncoverNow();
+    };
+    private boolean emptyBefore;            // this website was loaded again already because its page stayed empty
+
+    /**
+     * One of the usual websites loaded, but shows nothing (it has a bad moment: its page asks for its lists and gets none).
+     * Loaded once more by itself; empty again, the viewer is told, instead of looking at a black screen. True: not to be shown.
+     */
+    private boolean stayedEmpty() {
+        String host = Hosts.plain(browser.host());
+        android.util.Log.i("KBrowser", "empty page: " + host + (emptyBefore ? " again" : ", loading it again"));
+        if (!emptyBefore) {
+            emptyBefore = true;
+            paintedAt = 0;
+            toaster.note("Trying again\u2026");
+            browser.reload();
+            handler.postDelayed(openedLongAgo, 15000);      // (whatever comes of it)
+            return true;
+        }
+        uncoverNow();
+        if (overlays.any()) return true;
+        overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_wifi_off, getColor(R.color.focus)), host + " isn't loading",
+                "The website answers, but shows nothing right now. It's usually back in a few minutes.")
+                .choice(R.drawable.ic_refresh, "Try again", browser::reload)
+                .choice(R.drawable.ic_home, "My Websites", this::goHome));
+        return true;
     }
 
     private void uncoverNow() {
@@ -1591,6 +1648,7 @@ public final class MainActivity extends Activity {
             android.util.Log.i("KBrowser", "opened in " + (now - openedAt) + " ms (painted after " + (paintedAt - openedAt) + ")");
         }
         handler.removeCallbacks(uncoverSoon);
+        handler.removeCallbacks(openedLongAgo);
         loading.hideCover();
         if (fresh) newStart(100);
         // The pointer only where nothing gets the outline (it would blink in the middle of the page first).
@@ -1675,6 +1733,7 @@ public final class MainActivity extends Activity {
         pointer.toMiddle();
         openedAt = SystemClock.uptimeMillis();
         paintedAt = 0;
+        emptyBefore = false;
         // The way back to My Websites is easy to forget: remind the first few times.
         int shown = store.number("help_count", store.on("help_shown", false) ? 1 : 0);
         if (shown < 5) {
@@ -2003,6 +2062,7 @@ public final class MainActivity extends Activity {
     private final Runnable autoFullCheck = this::autoFullScreen;
 
     private long watchUntil, autoFullAt;
+    private String clickedOnPage = "";      // the page the last click was on
 
     /** Starts looking for the chosen video, for 30 seconds after the click or 20 after the page came. */
     private void watchForVideo(int firstLook) {
@@ -2017,7 +2077,8 @@ public final class MainActivity extends Activity {
         if (!store.on("autofull", true) || !browsing || browser.isVideoMode() || overlays.any()) return;
         // A click right on a video means "I want to watch this", even after leaving full screen
         // once, on short or silent clips, and on sites where full screen was turned down before.
-        boolean picked = browser.clickedPlayer() && lastClick > autoFullAt;
+        // (On this page: Miruro's "Watch now" lies over a moving picture, and its show's own video then wasn't started.)
+        boolean picked = browser.clickedPlayer() && lastClick > autoFullAt && thisPage().equals(clickedOnPage);
         if (autoFullDone && !picked) return;
         if (noAutoFull.contains(Hosts.site(browser.host())) && !picked) return;
         long now = SystemClock.uptimeMillis();
@@ -2044,12 +2105,16 @@ public final class MainActivity extends Activity {
                 if (!videoPage && !longEnough) return;
                 // The viewer picked this video, but the site waits for another click: start it.
                 // (Not after a click on the video itself: that click was the play button.)
-                if (videoPage && s.optDouble("time") < 1 && !startTried && !picked) {
-                    startTried = true;             // once: pressing a play button twice would pause it again
+                // (It may wait where the viewer left off: Miruro goes there by itself, 0:44, and stops.)
+                // Again a few seconds later if it still waits: a player that wasn't ready yet ignores the first one (Miruro's).
+                if (videoPage && !ranHere && !picked && startTries < 3 && now - startedAt > 3500) {
+                    startTries++;
+                    startedAt = now;
                     browser.video("start", 0, null);
                 }
                 return;
             }
+            ranHere = true;
             if (!longEnough && !picked) return;    // a short clip nobody clicked is usually decoration
             boolean loud = !s.optBoolean("muted") && s.optDouble("area") > 0.25;
             // Started just after a click (10 s), or after the app moved on to the next episode (30 s): asked for,
@@ -2407,7 +2472,9 @@ public final class MainActivity extends Activity {
             speed = 100;                            // a new page plays at normal speed
             videoLive = true;
             autoFullDone = false;
-            startTried = false;
+            startTries = 0;
+            startedAt = 0;
+            ranHere = false;
             silentSince = 0;
             soundPage++;                            // a new page: forget the last one's sound checks
             toldAboutTvPlayer = false;
@@ -2465,7 +2532,9 @@ public final class MainActivity extends Activity {
             }, 700);
             // A new video may be on its way, and the viewer may have just picked it.
             autoFullDone = false;
-            startTried = false;
+            startTries = 0;
+            startedAt = 0;
+            ranHere = false;
             silentSince = 0;
             watchForVideo(800);
             handler.removeCallbacks(autoCheck);
@@ -3131,9 +3200,9 @@ public final class MainActivity extends Activity {
                     store.set("speed", (store.number("speed", 1) + 1) % 3);
                     applyPointerSettings();
                 })
-                .setting(R.drawable.ic_volume_up, "Sound when moving", () -> store.on("moveSound", true) ? "On" : "Off", () -> {
-                    store.set("moveSound", !store.on("moveSound", true));
-                    if (store.on("moveSound", true)) sounds.move();
+                .setting(R.drawable.ic_volume_up, "Sound when moving", () -> Sounds.LEVELS[moveSound()], () -> {
+                    store.set("moveSoundLevel", (moveSound() + 1) % Sounds.LEVELS.length);
+                    sounds.move(moveSound());                      // to hear it
                 })
                 .setting(R.drawable.ic_zoom_in, "Big pointer", () -> store.on("bigpointer", false) ? "On" : "Off", () -> {
                     store.set("bigpointer", !store.on("bigpointer", false));
@@ -3178,13 +3247,9 @@ public final class MainActivity extends Activity {
         if (browsing || overlays.any()) return;
         Watched.Entry entry = home.selectedWatched();
         if (entry != null) {
-            overlays.show(new Sheet(this, HomeScreen.picture(this, icons.get(entry.host()), Hosts.plain(entry.host()), 0xFF8A6FA8, 48),
-                    entry.title, Hosts.plain(entry.host()) + (entry.left().isEmpty() ? "" : "  \u00b7  " + entry.left()))
-                    .choice(R.drawable.ic_play_arrow, "Continue watching", () -> carryOn(entry))
-                    .danger(R.drawable.ic_delete, "Remove from Continue watching", () -> {
-                        watched.remove(entry.url);
-                        showWatched();
-                    }));
+            watched.remove(entry.url);                 // at once, nothing asked (OK plays it; watching it again brings it back)
+            showWatched();
+            toaster.show("Removed " + entry.title + " from Continue watching.", 2500);
             return;
         }
         int index = home.selected();

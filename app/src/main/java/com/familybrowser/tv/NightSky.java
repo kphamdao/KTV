@@ -12,8 +12,8 @@ import android.os.SystemClock;
 
 /**
  * The night behind the start screen and "Opening…", as on the app's icon:
- * flat navy and tiny square stars, the same every time, a few of them slowly twinkling, and on the start screen a
- * rare shooting star (every 45 seconds to 2 minutes, at random: rare on purpose). The stars are drawn
+ * flat navy and tiny square stars, the same every time, a few of them slowly twinkling, and on the start screen stars
+ * that shine for a moment, now here, now there, and a shooting star every now and then (all at random). The stars are drawn
  * one by one (a couple of hundred small squares) instead of kept in a picture the size of the screen (8 MB each).
  */
 final class NightSky extends Drawable {
@@ -30,6 +30,16 @@ final class NightSky extends Drawable {
     private final Paint streak = new Paint(Paint.ANTI_ALIAS_FLAG), head = new Paint();
     private long nextStar, starStart, starLength;     // uptime: when the next star flies; the one flying now
     private float sx, sy, ex, ey;                     // its way across the sky
+    private static final int SHINES = 8;              // as many can shine at once
+    private final float[] shine = new float[SHINES * 4];      // x, y, size, yellow (1) or cream (0): for each
+    private final long[] shineFrom = new long[SHINES], shineFor = new long[SHINES];      // uptime (0: free), and how long
+    private long nextShine;
+    private Sky free;
+
+    /** Is this spot open sky: nothing to read or look at there? (Shining stars beside words looked like stray dots.) */
+    interface Sky {
+        boolean at(float x, float y);
+    }
 
     NightSky(float dotPx, boolean shootingStars) {
         dot = Math.max(2, Math.round(dotPx));
@@ -37,6 +47,10 @@ final class NightSky extends Drawable {
         streak.setStrokeWidth(dot);
         streak.setStrokeCap(Paint.Cap.BUTT);
         head.setColor(0xFFFFFFFF);
+    }
+
+    void keepTo(Sky open) {
+        free = open;
     }
 
     /** Scatters the stars for this size (the same sky every time) and makes the navy's gradient. */
@@ -102,9 +116,52 @@ final class NightSky extends Drawable {
             float x = b.left + twinkle[i], y = b.top + twinkle[i + 1];
             canvas.drawRect(x, y, x + dot, y + dot, star);
         }
-        boolean flying = shooting && shootingStar(canvas, b);
+        boolean flying = shooting && shootingStar(canvas, b), shining = shooting && shines(canvas, b);
         unscheduleSelf(tick);
-        scheduleSelf(tick, SystemClock.uptimeMillis() + (flying ? 16 : 120));    // only while it's drawn (on screen)
+        scheduleSelf(tick, SystemClock.uptimeMillis() + (flying ? 16 : shining ? 40 : 120));    // only while it's drawn (on screen)
+    }
+
+    /**
+     * Stars that shine up for a second or two, a little four-pointed glint, each somewhere else, a new one every half a second to
+     * two seconds. True while any does.
+     */
+    private boolean shines(Canvas canvas, Rect b) {
+        if (free == null || !Ui.moves()) return false;
+        long now = SystemClock.uptimeMillis();
+        boolean any = false;
+        for (int i = 0; i < SHINES; i++) {
+            if (shineFrom[i] == 0 && now >= nextShine) {
+                nextShine = now + 450 + random.nextInt(1500);
+                for (int tries = 0; tries < 12 && shineFrom[i] == 0; tries++) {
+                    float x = b.width() * (0.01f + random.nextFloat() * 0.98f), y = b.height() * (0.015f + random.nextFloat() * 0.97f);
+                    if (!free.at(x, y)) continue;
+                    shine[i * 4] = x;
+                    shine[i * 4 + 1] = y;
+                    shine[i * 4 + 2] = 0.55f + random.nextFloat() * 0.75f;
+                    shine[i * 4 + 3] = random.nextInt(4) == 0 ? 1 : 0;
+                    shineFrom[i] = now;
+                    shineFor[i] = 1300 + random.nextInt(1500);
+                }
+            }
+            if (shineFrom[i] == 0) continue;
+            float t = (now - shineFrom[i]) / (float) shineFor[i];
+            if (t >= 1) {
+                shineFrom[i] = 0;
+                continue;
+            }
+            any = true;
+            float light = (float) Math.sin(Math.PI * t);
+            light *= light;                                               // (comes up and goes softly)
+            float size = shine[i * 4 + 2], x = b.left + shine[i * 4], y = b.top + shine[i * 4 + 1];
+            float core = dot * (0.6f + 0.35f * size), arm = dot * 4.2f * size * light, thin = Math.max(0.5f, dot * 0.3f);
+            int colour = shine[i * 4 + 3] == 1 ? YELLOW : CREAM;
+            star.setColor(colour | ((int) (light * 110) << 24));
+            canvas.drawRect(x - arm, y - thin, x + arm, y + thin, star);
+            canvas.drawRect(x - thin, y - arm, x + thin, y + arm, star);
+            star.setColor(colour | ((int) (light * 235) << 24));
+            canvas.drawRect(x - core, y - core, x + core, y + core, star);
+        }
+        return any;
     }
 
     /**
@@ -113,11 +170,11 @@ final class NightSky extends Drawable {
      */
     private boolean shootingStar(Canvas canvas, Rect b) {
         long now = SystemClock.uptimeMillis();
-        if (nextStar == 0) nextStar = now + 45000 + random.nextInt(75000);
+        if (nextStar == 0) nextStar = now + 20000 + random.nextInt(50000);
         if (starStart == 0) {
             if (now < nextStar) return false;
             if (android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                nextStar = now + 45000 + random.nextInt(75000);           // the TV's "remove animations": none
+                nextStar = now + 20000 + random.nextInt(50000);           // the TV's "remove animations": none
                 return false;
             }
             float w = b.width(), h = b.height(), k = h / 1080f;           // (the Apple TV's sizes, at any screen size)
@@ -132,7 +189,7 @@ final class NightSky extends Drawable {
         float t = (now - starStart) / (float) starLength;
         if (t >= 1) {
             starStart = 0;
-            nextStar = now + 45000 + random.nextInt(75000);
+            nextStar = now + 20000 + random.nextInt(50000);
             return false;
         }
         float eased = t * t;                                              // (gathering speed)

@@ -35,6 +35,8 @@ final class Hud extends FrameLayout {
     private final View dim;
     private final ProgressBar bar;
     private final GradientDrawable liveDot;        // before "Live"
+    private java.util.function.Consumer<Boolean> onShown;     // told when it comes and goes
+    private boolean shown;
     private boolean holding;                       // paused: stays until it plays again
     private double left = -1, rate = 1;            // seconds of video left, and how fast it plays (for "Ends at")
     private final Runnable fadeSymbol = this::fadeSymbol;
@@ -130,6 +132,17 @@ final class Hud extends FrameLayout {
         addView(bottom, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
     }
 
+    /** Runs with true when it comes over the video, false when it starts to go. */
+    void whenShown(java.util.function.Consumer<Boolean> r) {
+        onShown = r;
+    }
+
+    private void tell(boolean now) {
+        if (shown == now) return;
+        shown = now;
+        if (onShown != null) onShown.accept(now);
+    }
+
     /** What the buttons do now: a button, what it does, the next button... */
     void setHints(String... pairs) {
         hints.removeAllViews();
@@ -207,6 +220,7 @@ final class Hud extends FrameLayout {
         handler.removeCallbacksAndMessages(null);
         holding = false;
         if (getVisibility() != VISIBLE) return;
+        tell(false);
         animate().cancel();
         animate().alpha(0).setDuration(220).withEndAction(() -> {
             setVisibility(GONE);
@@ -215,6 +229,7 @@ final class Hud extends FrameLayout {
     }
 
     private void appear() {
+        tell(true);
         animate().cancel();
         if (getVisibility() != VISIBLE) setAlpha(0);
         setVisibility(VISIBLE);

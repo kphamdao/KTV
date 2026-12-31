@@ -7,7 +7,10 @@ import android.os.SystemClock;
 
 /** The soft, muffled "thut" of moving from one thing to the next on My Websites (res/raw/tick.wav, made by art/make_tick.py). */
 final class Sounds {
-    private static final float VOLUME = 0.116f;  // quiet: it stays in the background, well under any video
+    /** How loud it can be (Settings), each step about 5 dB: how loud TVs are set differs a lot. */
+    static final String[] LEVELS = {"Off", "Soft", "Medium", "Loud"};
+    static final int MEDIUM = 2;
+    private static final float[] VOLUMES = {0, 0.109f, 0.194f, 0.345f};
     private static final int APART_MS = 55;     // holding an arrow: not one on top of the other
     private final SoundPool pool;
     private final int tick;
@@ -24,11 +27,12 @@ final class Sounds {
     }
 
     /** One step (the same sound every way: two pitches made a tune of it). */
-    void move() {
+    void move(int level) {
         long now = SystemClock.uptimeMillis();
-        if (!ready || now - last < APART_MS) return;
+        if (!ready || level <= 0 || now - last < APART_MS) return;
         last = now;
-        pool.play(tick, VOLUME, VOLUME, 1, 0, 1f);
+        float volume = VOLUMES[Math.min(level, VOLUMES.length - 1)];
+        pool.play(tick, volume, volume, 1, 0, 1f);
     }
 
     void release() {

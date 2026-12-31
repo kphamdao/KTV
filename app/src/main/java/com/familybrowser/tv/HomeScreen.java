@@ -79,7 +79,9 @@ final class HomeScreen {
         this.listener = listener;
 
         view = Ui.column(c);
-        view.setBackground(new NightSky(Ui.px(c, 1.5f), true));
+        NightSky night = new NightSky(Ui.px(c, 1.5f), true);
+        night.keepTo((x, y) -> !covered(view, x, y, px(12)));
+        view.setBackground(night);
         // The outer space keeps everything away from the TV's cut-off edges.
         view.setPadding(px(48), px(27), px(48), px(27));    // the TV's safe area: 5% of the screen
         view.setClipChildren(false);
@@ -162,6 +164,29 @@ final class HomeScreen {
         hints = Ui.row(c);
         hints.setGravity(Gravity.CENTER);
         view.addView(hints, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, px(30)));
+    }
+
+    /** Is there something of the start screen at x, y (a card, words, a button), or within this margin of it? */
+    private static boolean covered(ViewGroup in, float x, float y, float margin) {
+        x += in.getScrollX();
+        y += in.getScrollY();
+        for (int i = 0; i < in.getChildCount(); i++) {
+            View v = in.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.05f) continue;
+            float vx = x - v.getLeft(), vy = y - v.getTop();
+            if (vx < -margin || vy < -margin || vx > v.getWidth() + margin || vy > v.getHeight() + margin) continue;
+            if (v instanceof TextView) {
+                TextView t = (TextView) v;             // a heading is as wide as the screen, its words aren't
+                boolean fromLeft = (t.getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT
+                        || (t.getGravity() & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == Gravity.START;
+                float words = t.getPaddingLeft() + t.getPaint().measureText(t.getText().toString());
+                if (fromLeft && vx > words + margin) continue;
+                return true;
+            }
+            if (v.getBackground() != null || v instanceof ImageView) return true;
+            if (v instanceof ViewGroup && covered((ViewGroup) v, vx, vy, margin)) return true;
+        }
+        return false;
     }
 
     private TextClock clock(String h12, String h24, float sp, int color, int weight) {
