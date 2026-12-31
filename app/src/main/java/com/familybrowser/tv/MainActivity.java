@@ -573,7 +573,7 @@ public final class MainActivity extends Activity {
             default:            home.move(0, 1);
         }
         boolean moved = area != home.area() || at != home.selected();       // (not at the end of a row: nothing to hear)
-        if (moved && store.on("moveSound", true)) sounds.move(arrow == Pointer.UP ? -1 : arrow == Pointer.DOWN ? 1 : 0);
+        if (moved && store.on("moveSound", true)) sounds.move();
     }
 
     private void browseOk(KeyEvent event) {
@@ -3133,7 +3133,7 @@ public final class MainActivity extends Activity {
                 })
                 .setting(R.drawable.ic_volume_up, "Sound when moving", () -> store.on("moveSound", true) ? "On" : "Off", () -> {
                     store.set("moveSound", !store.on("moveSound", true));
-                    if (store.on("moveSound", true)) sounds.move(0);
+                    if (store.on("moveSound", true)) sounds.move();
                 })
                 .setting(R.drawable.ic_zoom_in, "Big pointer", () -> store.on("bigpointer", false) ? "On" : "Off", () -> {
                     store.set("bigpointer", !store.on("bigpointer", false));

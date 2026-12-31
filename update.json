@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "2.41",
+  "versionCode": 44,
+  "versionName": "2.42",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "KTV now looks for updates each time it opens, and you can skip one. A soft sound when you move around. Back returns to the game or show you opened. Signing in by itself is more reliable."
+  "notes": "A softer, quieter sound when you move around the main screen."
 }
