@@ -24,8 +24,9 @@
   var JUMPABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],' +
     '[role=menuitem],[role=option],[onclick],[tabindex]:not([tabindex="-1"]),[data-href],iframe,video,[contenteditable=""],[contenteditable=true]';
   // Icons and boxes sites make clickable by script alone (FlixTor's search button): named so, or
-  // looking clickable (a pointer cursor of their own).
-  var CLICKY = '[class*="search" i],[id*="search" i],[aria-label*="search" i],[title*="search" i],' +
+  // looking clickable (a pointer cursor of their own). And links without an address that open something (FlixTor's
+  // "VIP Sign In", the first line of its VIP menu, was passed over).
+  var CLICKY = 'a:not([href]),[data-toggle],[data-bs-toggle],[class*="search" i],[id*="search" i],[aria-label*="search" i],[title*="search" i],' +
     '[class*="btn" i],[class*="button" i],[class*="icon" i],[class*="toggle" i],[class*="close" i]';
   function isField(e) {
     return !!e && (e.isContentEditable || e.tagName === 'TEXTAREA' ||
@@ -38,6 +39,8 @@
   function clicky(e) {
     var own = e.closest('a[href],button,[role=button]');
     if (own && own !== e) return false;                                        // a link's own part
+    if (e.tagName === 'A' && !e.hasAttribute('data-toggle') && !e.hasAttribute('data-bs-toggle') &&
+        e.parentElement && e.parentElement.closest('[data-href],[onclick],[role=link],[role=option],[role=menuitem]')) return false;   // (a card's)
     var r = e.getBoundingClientRect();
     if (r.width > 0.5 * vw || r.height > 0.5 * vh) return false;              // a whole section
     return getComputedStyle(e).cursor === 'pointer';
@@ -143,6 +146,23 @@
       /prev|next|arrow|control/i.test(String(cls) + ' ' + (e.getAttribute('aria-label') || '') + ' ' + name(e));
   }
 
+  // A menu that opened from what was jumped to (by hovering, or a click), with something to choose that way: that comes
+  // before going back the way one came (Up to FlixTor's VIP menu opened it, and Down went back past all of it).
+  function opened(list, jr) {
+    var home = st.jumped.parentElement;
+    if (!home || home === document.body || (dir !== 'down' && dir !== 'up')) return false;
+    return list.some(function (c) {
+      if (c.e === st.jumped || st.jumped.contains(c.e) || !home.contains(c.e)) return false;
+      if (dir === 'down' ? c.r.top < jr.bottom - 6 : c.r.bottom > jr.top + 6) return false;
+      for (var e = c.e.parentElement; e && e !== home; e = e.parentElement) {
+        if (!/^(absolute|fixed)$/.test(getComputedStyle(e).position)) continue;
+        if (/^(menu|listbox)$/.test(e.getAttribute('role') || '') ||
+            /menu|dropdown|popup|popover|flyout/i.test(typeof e.className === 'string' ? e.className : '')) return true;
+      }
+      return false;
+    });
+  }
+
   // The jump itself.
   function core() {
     var from = null, big = false, vertical = dir === 'up' || dir === 'down', onJumped = false, jr = null;
@@ -166,7 +186,7 @@
     // Back the way it came: Up after Down returns to where it was (the search button above a banner),
     // even if the page scrolled it out of sight meanwhile (it's brought back in).
     var came = st.cameFrom, back = false;
-    if (onJumped && came && came.to === st.jumped && came.dir === OPPOSITE[dir] && came.el.isConnected) {
+    if (onJumped && came && came.to === st.jumped && came.dir === OPPOSITE[dir] && came.el.isConnected && !opened(list, jr)) {
       var br = came.el.getBoundingClientRect(), bc = getComputedStyle(came.el);
       var ahead = dir === 'up' ? br.bottom <= jr.top + 6 : dir === 'down' ? br.top >= jr.bottom - 6 : dir === 'left' ? br.right <= jr.left + 6 : br.left >= jr.right - 6;
       if (ahead && br.width >= 10 && br.height >= 10 && bc.visibility !== 'hidden' && bc.display !== 'none') { best = { e: came.el, r: br }; back = true; }

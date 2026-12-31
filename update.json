@@ -1,6 +1,6 @@
 {
-  "versionCode": 40,
-  "versionName": "2.38",
+  "versionCode": 42,
+  "versionName": "2.40",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "Easier to read from the couch: clearer headings, rounder menus, grouped settings and simpler wording. The pause and skip symbols show again."
+  "notes": "FlixTor: VIP Sign In can be reached with the remote again (it jumped to Reset Password). Down from an open menu goes into the menu."
 }
