@@ -127,6 +127,7 @@ public final class MainActivity extends Activity {
     // (a viewer asleep in front of a series that plays on by itself). Paused, the TV's screen saver and sleep can come.
     static final long STILL_WATCHING_MS = 3 * 3600_000L;
     private long lastActive = SystemClock.uptimeMillis();     // (uptime: the TV's own sleep doesn't count)
+    private Sounds sounds;                  // moving about on My Websites
     private Skips skips;                    // Left/Right on a video: quick presses add up to one jump
     private JSONObject seenVideo;           // the page video's last state, and when (for where a gathered jump lands)
     private long seenVideoAt;
@@ -168,6 +169,7 @@ public final class MainActivity extends Activity {
         root.setClipChildren(false);               // (the Next episode button's hard shadow)
         home = new HomeScreen(this, icons, this::homeTapped);
         home.setFrames(frames);
+        sounds = new Sounds(this);
         FrameLayout page = new FrameLayout(this), full = new FrameLayout(this), layer = new FrameLayout(this);
         page.setVisibility(View.GONE);
         full.setVisibility(View.GONE);
@@ -271,11 +273,6 @@ public final class MainActivity extends Activity {
             toaster.show(host + " was closed to free up memory. Opening it again\u2026", 4500);
         }
         if (!browsing) refreshList();
-        if (waitingRelease != null && Updater.mayInstall(this)) {     // back from allowing KTV to install
-            Updater.Release r = waitingRelease;
-            waitingRelease = null;
-            downloadAndInstall(r);
-        }
         browser.onStart();
         if (ring.isOn()) follow(LANDED_LOOKS, SystemClock.uptimeMillis());
         lastActive = SystemClock.uptimeMillis();     // someone came back to KTV
@@ -288,6 +285,17 @@ public final class MainActivity extends Activity {
                 if (browser.isVideoMode()) hud.show(0, "Back to live", s, 2500);
                 else toaster.note("Back to live");
             }), 1500);
+        }
+    }
+
+    /** (Not onStart: on many TVs the setting is a panel at the side, with KTV still showing beside it.) */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingRelease != null && Updater.mayInstall(this)) {     // back from allowing KTV to install
+            Updater.Release r = waitingRelease;
+            waitingRelease = null;
+            downloadAndInstall(r);
         }
     }
 
@@ -330,6 +338,7 @@ public final class MainActivity extends Activity {
         overlays.closeAll();
         pointer.stop();
         media.release();
+        sounds.release();
         browser.destroy();
         super.onDestroy();
     }
@@ -374,6 +383,11 @@ public final class MainActivity extends Activity {
             hud.hide();
             hideRing(false);
         } else if (browsing) {
+            if (autoWhenClosed) {
+                autoWhenClosed = false;
+                handler.removeCallbacks(autoCheck);
+                handler.postDelayed(autoCheck, 600);
+            }
             browser.focus();
             if (!remoteMode()) backOnPage();
         } else {
@@ -551,12 +565,15 @@ public final class MainActivity extends Activity {
     private void homeArrow(KeyEvent event, int arrow) {
         // Repeats count too, so holding an arrow keeps moving. Not while OK is down.
         if (event.getAction() != KeyEvent.ACTION_DOWN || homeOk.isDown()) return;
+        int area = home.area(), at = home.selected();
         switch (arrow) {
             case Pointer.LEFT:  home.move(-1, 0); break;
             case Pointer.RIGHT: home.move(1, 0);  break;
             case Pointer.UP:    home.move(0, -1); break;
             default:            home.move(0, 1);
         }
+        boolean moved = area != home.area() || at != home.selected();       // (not at the end of a row: nothing to hear)
+        if (moved && store.on("moveSound", true)) sounds.move(arrow == Pointer.UP ? -1 : arrow == Pointer.DOWN ? 1 : 0);
     }
 
     private void browseOk(KeyEvent event) {
@@ -624,6 +641,7 @@ public final class MainActivity extends Activity {
         browser.beforeClick(pointer.x(), pointer.y());
         noteTypedSignIn();                  // this click may be the "Sign in" button
         noteSignOutClick();                 // or "Sign out": then don't sign straight back in
+        noteSignInClick();                  // (until they ask to sign in again)
         ring.press(true);
         pointer.touchDown();
     }
@@ -854,6 +872,8 @@ public final class MainActivity extends Activity {
                 float dx = Math.abs((float) j.optDouble("l") * root.getWidth() - box.left);
                 float dy = Math.abs((float) j.optDouble("t") * root.getHeight() - box.top);
                 if (dx > 5 || dy > 5) landOn(j);                                   // it moved: along with it
+            } else if (backAgain()) {
+                return;
             } else if (j.has("off")) {
                 hideRing(false);
                 newStart(300);                  // the page moved on to another part of it: begin there
@@ -1097,6 +1117,7 @@ public final class MainActivity extends Activity {
     private void pageBack() {
         if (browser.goBack()) {
             wentBack = true;
+            backTo = "";
             long now = SystemClock.uptimeMillis();
             backsInARow = now - lastBack < 3000 ? backsInARow + 1 : 1;
             lastBack = now;
@@ -1121,15 +1142,43 @@ public final class MainActivity extends Activity {
             if (!wentBack || !onPage() || mine != presses) return;          // the viewer moved on
             if (r.has("l")) {
                 wentBack = false;
+                if (!backStep().equals(backTo)) {
+                    backTo = backStep();
+                    backPresses = presses;
+                    backUntil = SystemClock.uptimeMillis() + 5000;
+                }
                 landOn(r);
             } else if (looksLeft > 0 && page == browser.pageNumber()) {
                 backLooks = looksLeft - 1;
                 handler.postDelayed(backLook, 600);
             } else {
                 wentBack = false;                       // not to be found: begin as on a new page
+                hideRing(false);
                 newStart(100);
             }
         });
+    }
+
+    private String backTo = "";             // the page Back came to last, and until when it may still be putting itself together
+    private int backPresses;
+    private long backUntil;
+
+    /**
+     * Just back on a page, what got the outline isn't there any more, or moved: a page often draws itself once more as it
+     * comes back. Then what was opened from it is looked for again, before beginning anew at the page's first thing.
+     */
+    private boolean backAgain() {
+        if (!backStep().equals(backTo) || SystemClock.uptimeMillis() > backUntil || presses != backPresses) return false;
+        if (!wentBack) {
+            wentBack = true;
+            backWhereItWas(4);
+        }
+        return true;
+    }
+
+    /** This page (some sites go from page to page without loading: the address too). */
+    private String backStep() {
+        return browser.pageNumber() + " " + browser.url();
     }
 
     private int backLooks;
@@ -1309,7 +1358,10 @@ public final class MainActivity extends Activity {
     private void refreshList() {
         long now = SystemClock.uptimeMillis();
         if (listReadAt != 0 && now - listReadAt < 60000) {
-            handler.postDelayed(this::askAboutMoves, 500);
+            handler.postDelayed(() -> {
+                askAboutMoves();
+                checkForUpdate(false);
+            }, 500);
             return;
         }
         listReadAt = now;
@@ -1357,36 +1409,71 @@ public final class MainActivity extends Activity {
 
     // ------------------------------------------------------------ updates
 
+    private static final long UPDATE_LOOK_MS = 15 * 60000L;
+    private Updater.Release newer;          // a newer KTV, when the last look found one
+    private long updateReadAt;              // when that look was (0: none yet since KTV was opened)
+
     /**
-     * Is there a newer KTV (Updater)? Looked at on My Websites at most every 6 hours, and offered once a day ("Not
-     * now", or Back); from Settings ("Check for updates"), at once, saying so when there's nothing new.
+     * Is there a newer KTV (Updater)? Looked at whenever KTV is opened, and when My Websites shows again a while later;
+     * from Settings ("Check for updates"), at once, saying so when there's nothing new. A look that failed (no internet)
+     * doesn't count: the next time My Websites shows, it looks again.
      */
     private void checkForUpdate(boolean asked) {
-        long now = System.currentTimeMillis();
-        if (!asked && now - store.number("updateCheckedAt", 0) * 60000L < 6 * 3600 * 1000L) return;
-        store.set("updateCheckedAt", (int) (now / 60000));
-        int have = Updater.installed(this);
+        long now = SystemClock.elapsedRealtime();
+        if (!asked && updateReadAt != 0 && now - updateReadAt < UPDATE_LOOK_MS) {
+            offerWaiting();
+            return;
+        }
         new Thread(() -> {
-            Updater.Release r = Updater.newer(have);
+            Updater.Release r = Updater.latest();
             handler.post(() -> {
-                if (isFinishing()) return;
-                if (r == null) {
-                    if (asked) toaster.show("KTV is up to date (" + version() + ").", 3000);
-                    return;
-                }
-                if (!asked && (browsing || overlays.any() || store.askedLately("ktv update", r.name))) return;
-                store.asked("ktv update", r.name);
-                offerUpdate(r);
+                if (!isFinishing()) updateRead(r, now, asked);
             });
         }, "update check").start();
     }
 
+    /** What that look found: the newest release, or null when it couldn't be read. */
+    private void updateRead(Updater.Release r, long at, boolean asked) {
+        if (r != null) {
+            updateReadAt = at;
+            newer = r.code > Updater.installed(this) ? r : null;
+        }
+        if (!asked) offerWaiting();
+        else if (r == null) toaster.show("Couldn't check for updates. Try again when the TV is online.", 4000);
+        else if (newer == null) toaster.show("KTV is up to date (" + version() + ").", 3000);
+        else offerUpdate(newer);
+    }
+
+    private final Runnable offerLater = this::offerWaiting;
+
+    /**
+     * Asks about the newer KTV, on My Websites with nothing else open; if a website is open by now, once the viewer is
+     * back here. Not about a version they skipped, nor within a day of the last time. And not under a press of OK that
+     * was meant for a tile: a moment after the last key.
+     */
+    private void offerWaiting() {
+        handler.removeCallbacks(offerLater);
+        if (newer == null || updating || browsing || overlays.any()) return;
+        if (store.number("updateSkipped", 0) >= newer.code || store.askedLately("ktv update", newer.name)) return;
+        long quiet = SystemClock.uptimeMillis() - lastActive;
+        if (quiet < 1500) {
+            handler.postDelayed(offerLater, 1550 - quiet);
+            return;
+        }
+        store.asked("ktv update", newer.name);
+        offerUpdate(newer);
+    }
+
     private void offerUpdate(Updater.Release r) {
         String text = "KTV " + r.name + " (this TV has " + version() + ")." + (r.notes.isEmpty() ? "" : "\n" + r.notes)
-                + "\nYour websites and saved sign-ins stay.";
+                + "\nKTV closes to update: open it again after. Your websites and saved sign-ins stay.";
         overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_refresh, getColor(R.color.focus)), "A new KTV is ready", text)
                 .choice(R.drawable.ic_refresh, "Update now", () -> updateNow(r))
-                .choice(R.drawable.ic_close, "Not now", () -> {}));
+                .choice(R.drawable.ic_undo, "Remind me tomorrow", () -> {})
+                .choice(R.drawable.ic_close, "Skip this version", () -> {
+                    store.set("updateSkipped", r.code);
+                    toaster.show("Skipped KTV " + r.name + ". You can still get it in Settings > Check for updates.", 5000);
+                }));
     }
 
     private void updateNow(Updater.Release r) {
@@ -2110,6 +2197,16 @@ public final class MainActivity extends Activity {
                 browser.video("play", 0, null);
                 if (browser.isVideoMode()) hud.show(0, "Next episode\u2026", s, 2500);
             });
+            // Still here at the end? Its button may only have been away for a moment (kisskh draws it anew at times).
+            handler.postDelayed(() -> {
+                if (!browsing || overlays.any() || !browser.url().equals(nextDismissed)) return;
+                nextAt = SystemClock.uptimeMillis();
+                browser.siteNext(late -> {
+                    if (!late) return;
+                    autoFullDone = false;
+                    watchForVideo(1500);
+                });
+            }, 4000);
         });
     }
 
@@ -2356,6 +2453,10 @@ public final class MainActivity extends Activity {
             int mine = presses;
             handler.postDelayed(() -> {
                 if (!browsing || mine != presses || ring.isOn()) return;
+                if (wentBack) {                         // Back, on a site that shows its pages without loading them (PPV)
+                    backWhereItWas();
+                    return;
+                }
                 browser.jumped(j -> {
                     if (!onPage() || mine != presses || ring.isOn()) return;
                     if (was && j.has("l")) landOn(j);
@@ -2846,11 +2947,14 @@ public final class MainActivity extends Activity {
     // ------------------------------------------------------------ signing in by itself
 
     private static final Pattern SIGN_OUT = Pattern.compile("\\b(sign|log)\\s?-?(out|off)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SIGN_IN = Pattern.compile("\\b(sign|log)\\s?-?in\\b", Pattern.CASE_INSENSITIVE);
+    private String signedOutOf;                 // the site the viewer pressed "Sign out" on, until they sign in again
     private final Map<String, Long> autoQuietUntil = new HashMap<>();   // site: no sign-in by itself before then
     private String autoSite, autoReturnTo;
     private long autoStarted;                   // 0: no sign-in by itself under way
     private long autoLookedAt;
     private boolean autoSubmitted;
+    private boolean autoWhenClosed;             // looked while a menu was open: again once it's closed
     private final Runnable autoCheck = this::autoSignInCheck;
     private final Runnable autoVerify = this::autoVerifyLate;
 
@@ -2879,11 +2983,28 @@ public final class MainActivity extends Activity {
     private void noteSignOutClick() {
         if (!SIGN_OUT.matcher(browser.clickedText()).find()) return;
         quiet(browser.host(), 30 * 60000);
+        signedOutOf = Hosts.site(browser.host());
         autoStarted = 0;
+    }
+
+    /**
+     * After "Sign out", the viewer chose the page's own "Sign in" (the link or button that leads to the boxes, not the
+     * one that sends them): they want back in, so the saved sign-in is used at once.
+     */
+    private void noteSignInClick() {
+        String host = browser.host(), text = browser.clickedText();
+        if (signedOutOf == null || !signedOutOf.equals(Hosts.site(host)) || SIGN_OUT.matcher(text).find() || !SIGN_IN.matcher(text).find()) return;
+        browser.signIn("look", host, "", "", look -> {
+            if (look.optBoolean("form") || signedOutOf == null) return;
+            autoQuietUntil.remove(signedOutOf);
+            signedOutOf = null;
+            autoLog("asked for again");
+        });
     }
 
     /** A page has come. On a site that signs in by itself, signed out: open its sign-in page. */
     private void autoSignInCheck() {
+        autoWhenClosed = browsing && overlays.any();        // (just saved in the menus, which are still open: once they're closed)
         if (!browsing || overlays.any() || browser.isVideoMode()) return;
         String host = browser.host();
         if (host.isEmpty()) return;
@@ -3009,6 +3130,10 @@ public final class MainActivity extends Activity {
                 .setting(R.drawable.ic_tune, "Pointer speed", () -> new String[]{"Slow", "Normal", "Fast"}[store.number("speed", 1)], () -> {
                     store.set("speed", (store.number("speed", 1) + 1) % 3);
                     applyPointerSettings();
+                })
+                .setting(R.drawable.ic_volume_up, "Sound when moving", () -> store.on("moveSound", true) ? "On" : "Off", () -> {
+                    store.set("moveSound", !store.on("moveSound", true));
+                    if (store.on("moveSound", true)) sounds.move(0);
                 })
                 .setting(R.drawable.ic_zoom_in, "Big pointer", () -> store.on("bigpointer", false) ? "On" : "Off", () -> {
                     store.set("bigpointer", !store.on("bigpointer", false));

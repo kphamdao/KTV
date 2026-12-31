@@ -2,6 +2,7 @@ package com.familybrowser.tv;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -748,6 +749,29 @@ public class AppTests {
         assertNull(get(a, "closedWhileAway"));
     }
 
+    @Test
+    public void movingOnMyWebsitesIsHeardButNotAtTheEndOfARowNorWhenSwitchedOff() throws Exception {
+        MainActivity a = start();
+        android.media.SoundPool pool = get(get(a, "sounds"), "pool");
+        org.robolectric.shadows.ShadowSoundPool heard = org.robolectric.Shadows.shadowOf(pool);
+        heard.notifyResourceLoaded(R.raw.tick, true);
+        idle();
+        ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);                    // the first tile: nothing there
+        assertFalse(heard.wasResourcePlayed(R.raw.tick));
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(heard.wasResourcePlayed(R.raw.tick));
+        heard.clearPlayed();
+        ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+        press(a, KeyEvent.KEYCODE_DPAD_UP);                      // the search box
+        assertTrue(heard.wasResourcePlayed(R.raw.tick));
+        heard.clearPlayed();
+        prefs().edit().putBoolean("moveSound", false).commit();
+        ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500));
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(heard.wasResourcePlayed(R.raw.tick));
+    }
+
     // ------------------------------------------------------------ updates
 
     @Test
@@ -780,6 +804,98 @@ public class AppTests {
         assertTrue(top(a), top(a).contains("Allow KTV to update itself"));   // (the TV doesn't allow it yet)
         choose(a, "Open the TV's settings");
         assertNotNull(get(a, "waitingRelease"));
+    }
+
+    private static Updater.Release release(int code, String name) {
+        return Updater.parse("{\"versionCode\": " + code + ", \"versionName\": \"" + name + "\", \"apk\": \"https://example.com/KTV.apk\"}");
+    }
+
+    private static void later(int ms) {
+        ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    @Test
+    public void aNewerKtvIsAskedAboutByItselfOnceADay() throws Exception {
+        MainActivity a = start();
+        call(a, "updateRead", release(999, "9.9"), 1L, false);
+        assertFalse("not under the last key", overlays(a).any());
+        later(2000);
+        assertTrue(top(a), top(a).contains("A new KTV is ready") && top(a).contains("Update now") && top(a).contains("Skip this version"));
+        choose(a, "Remind me tomorrow");
+        assertFalse(overlays(a).any());
+        call(a, "offerWaiting");
+        later(2000);
+        assertFalse("asked again the same day", overlays(a).any());
+        prefs().edit().remove("movesAsked").commit();           // the next day
+        call(a, "offerWaiting");
+        later(2000);
+        assertTrue(top(a), top(a).contains("KTV 9.9"));
+    }
+
+    @Test
+    public void aSkippedKtvIsntAskedAboutAgainButTheNextOneIs() throws Exception {
+        MainActivity a = start();
+        call(a, "updateRead", release(998, "9.8"), 1L, false);
+        later(2000);
+        choose(a, "Skip this version");
+        prefs().edit().remove("movesAsked").commit();
+        call(a, "updateRead", release(998, "9.8"), 1L, false);
+        later(2000);
+        assertFalse(top(a), overlays(a).any());
+        call(a, "updateRead", release(998, "9.8"), 1L, true);    // from Settings: still there
+        assertTrue(top(a), top(a).contains("KTV 9.8"));
+        choose(a, "Remind me tomorrow");
+        call(a, "updateRead", release(999, "9.9"), 1L, false);
+        later(2000);
+        assertTrue(top(a), top(a).contains("KTV 9.9"));
+    }
+
+    @Test
+    public void anUpdateFoundWhileAWebsiteIsOpenIsAskedAboutBackOnMyWebsites() throws Exception {
+        MainActivity a = start();
+        set(a, "browsing", true);
+        call(a, "updateRead", release(999, "9.9"), android.os.SystemClock.elapsedRealtime(), false);
+        later(2000);
+        assertFalse("over a website", overlays(a).any());
+        set(a, "browsing", false);
+        call(a, "checkForUpdate", false);
+        later(2000);
+        assertTrue(top(a), top(a).contains("A new KTV is ready"));
+    }
+
+    @Test
+    public void aLookThatFailedDoesntCountAndIsntCalledUpToDate() throws Exception {
+        MainActivity a = start();
+        call(a, "updateRead", null, 5L, false);
+        assertEquals(0L, (long) (Long) get(a, "updateReadAt"));
+        call(a, "updateRead", null, 5L, true);
+        Object toaster = get(a, "toaster");
+        TextView said = get(toaster, "text");
+        assertTrue(said.getText().toString(), said.getText().toString().startsWith("Couldn't check for updates"));
+        call(a, "updateRead", release(1, "0.1"), 5L, false);
+        assertEquals(5L, (long) (Long) get(a, "updateReadAt"));
+        assertNull(get(a, "newer"));
+    }
+
+    // The TV's setting opened as a panel at the side: KTV was never stopped, only paused, and the update didn't go on.
+    @Test
+    public void backFromAllowingInstallsTheUpdateGoesOnEvenIfKtvStayedInView() throws Exception {
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity a = c.get();
+        idle();
+        set(a, "waitingRelease", release(999, "9.9"));
+        c.pause();
+        c.resume();
+        assertNotNull("not allowed yet: it goes on waiting", get(a, "waitingRelease"));
+        c.pause();
+        org.robolectric.Shadows.shadowOf(a.getPackageManager()).setCanRequestPackageInstalls(true);
+        try {
+            c.resume();
+            assertNull(get(a, "waitingRelease"));
+            assertTrue((boolean) (Boolean) get(a, "updating"));
+        } finally {                                              // (it would stay allowed for the next checks)
+            org.robolectric.Shadows.shadowOf(a.getPackageManager()).setCanRequestPackageInstalls(false);
+        }
     }
 
     @Test
@@ -1584,6 +1700,17 @@ public class AppTests {
         assertEquals("an address like ?season=2&episode=11", "Show \u00b7 S2 E11",
                 Hosts.name("Show", "example.com", "https://example.com/tv?season=2&episode=11"));
         assertEquals("", Hosts.name("", "flixtor.to", "https://flixtor.to/watch/tv/1/x/season/1/episode/2"));
+        // Episodes of one show are known as one (Back goes past them), a list of them or a film isn't an episode.
+        String show = Hosts.show("https://kisskh.co/Drama/True-Beauty/Episode-1?id=975&ep=29922");
+        assertNotNull(show);
+        assertEquals(show, Hosts.show("https://kisskh.co/Drama/True-Beauty/Episode-12?id=975&ep=29940"));
+        assertNotEquals(show, Hosts.show("https://kisskh.co/Drama/Perfect-Crown/Episode-1?id=1&ep=2"));
+        assertNull(Hosts.show("https://kisskh.co/Drama/True-Beauty?id=975"));
+        assertEquals(Hosts.show("https://flixtor.to/watch/tv/1/x/season/1/episode/2"), Hosts.show("https://flixtor.to/watch/tv/1/x/season/2/episode/1"));
+        assertNull(Hosts.show("https://flixtor.to/watch/movie/123/the-rainmaker"));
+        assertEquals(Hosts.show("https://www.miruro.tv/watch/9/a-show?ep=1"), Hosts.show("https://www.miruro.tv/watch/9/a-show?ep=2"));
+        assertNull(Hosts.show("https://crackstreams.fi/stream/episode"));
+        assertNull(Hosts.show(null));
     }
 
     // 2.33: names seen on the TV with the site's words still in them.

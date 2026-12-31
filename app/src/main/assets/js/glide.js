@@ -446,7 +446,17 @@
         r = { l: 0 };                              // (its box follows below)
         on = false;
       } else {
-        r = JSON.parse(jump(fx, fy, dir));
+        // (Where the rows stand that jump.js moves to bring its find into view, in case it isn't taken: a press at the end of a
+        // banner pushed the row of posters below it along.)
+        var into = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (o) {
+          boxes(this, function (n) {
+            if (!before.some(function (b) { return b.n === n; })) before.push({ n: n, x: n.scrollLeft, y: n.scrollTop });
+            return false;
+          });
+          return into.call(this, o);
+        };
+        try { r = JSON.parse(jump(fx, fy, dir)); } finally { Element.prototype.scrollIntoView = into; }
       }
 
       // Nothing more in view that way: the page goes on most of a screen, and the look starts from where the thing the

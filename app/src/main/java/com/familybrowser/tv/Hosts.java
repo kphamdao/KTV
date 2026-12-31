@@ -80,6 +80,17 @@ final class Hosts {
         return t + " \u00b7 S" + Integer.parseInt(season) + " E" + Integer.parseInt(episode);
     }
 
+    private static final java.util.regex.Pattern EPISODE_OF = java.util.regex.Pattern.compile(
+            "(?i)^(https?://[^?#]*?)(?:/season/\\d+/episode/\\d+|[/-](?:episode|ep)[-/]?\\d+|[/-]s\\d{1,2}[-.]?e\\d{1,4})(?:[^\\d?#][^?#]*)?(?:[?#].*)?$");
+
+    /** The show an episode's page is of (the address without the episode), or null when the address names no episode. */
+    static String show(String url) {
+        if (url == null) return null;
+        java.util.regex.Matcher m = EPISODE_OF.matcher(url);
+        if (m.matches()) return m.group(1).toLowerCase(Locale.ROOT);
+        return EPISODE_IN_ADDRESS.matcher(url).find() ? url.replaceFirst("[?#].*", "").toLowerCase(Locale.ROOT) : null;
+    }
+
     /** Lowercase letters and digits only: "Kiss-KH" -> "kisskh". */
     private static String squash(String s) {
         return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");

@@ -1,6 +1,6 @@
 {
-  "versionCode": 42,
-  "versionName": "2.40",
+  "versionCode": 43,
+  "versionName": "2.41",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "FlixTor: VIP Sign In can be reached with the remote again (it jumped to Reset Password). Down from an open menu goes into the menu."
+  "notes": "KTV now looks for updates each time it opens, and you can skip one. A soft sound when you move around. Back returns to the game or show you opened. Signing in by itself is more reliable."
 }

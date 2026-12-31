@@ -301,9 +301,18 @@ class Browser implements Pointer.Target {
         return webView != null && webView.canGoForward();
     }
 
+    /**
+     * To the page before this one. From an episode, past the episodes watched before it (each would start playing again):
+     * to where the show was opened from. False when there's nothing before.
+     */
     boolean goBack() {
         if (!canGoBack()) return false;
-        webView.goBack();
+        android.webkit.WebBackForwardList steps = webView.copyBackForwardList();
+        int at = steps.getCurrentIndex(), to = at - 1;
+        String show = Hosts.show(url());
+        while (show != null && to >= 0 && show.equals(Hosts.show(steps.getItemAtIndex(to).getUrl()))) to--;
+        if (to < 0) return false;
+        webView.goBackOrForward(to - at);
         return true;
     }
 

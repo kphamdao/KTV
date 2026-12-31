@@ -635,7 +635,7 @@ final class HomeScreen {
             p.card.setForeground(on ? p.edgeOn : p.edgeOff);
         }
         // A name too long for its card glides along while it is chosen (Android TV's way); otherwise it ends in "...".
-        p.title.setEllipsize(on ? android.text.TextUtils.TruncateAt.MARQUEE : android.text.TextUtils.TruncateAt.END);
+        p.title.setEllipsize(on && !p.wraps ? android.text.TextUtils.TruncateAt.MARQUEE : android.text.TextUtils.TruncateAt.END);
         p.title.setMarqueeRepeatLimit(-1);
         p.title.setSelected(on);
         p.card.setElevation(on ? 0 : px(5));
@@ -665,6 +665,7 @@ final class HomeScreen {
         TextView title, detail;
         int top, bottom;                               // the card's colours, top to bottom
         Ui.Plate on, off;                              // the card's two looks, made once
+        boolean wraps;                                 // the name takes two lines
         boolean framed;                                // a picture fills the card: its edge is drawn over it
         Ui.Plate edgeOn, edgeOff;
     }
@@ -708,8 +709,18 @@ final class HomeScreen {
         int color = COLORS[Math.floorMod(Hosts.site(host).hashCode(), COLORS.length)];
         String left = e.left(), detail = Hosts.plain(host) + (left.isEmpty() ? "" : "  ·  " + left);
         Bitmap frame = frames == null ? null : frames.get(e.url);
-        if (frame != null) return frameTile(e, frame, icons.get(host), color, detail);
-        return iconTile("Continue " + e.title, e.title, detail, icons.get(host), color, e.part());
+        View tile = frame != null ? frameTile(e, frame, icons.get(host), color, detail)
+                : iconTile("Continue " + e.title, e.title, detail, icons.get(host), color, e.part());
+        if (left.isEmpty()) {                          // a game: both teams' names in full, instead of the site's address (its card says that)
+            Parts p = (Parts) tile.getTag();
+            p.wraps = true;
+            p.title.setSingleLine(false);
+            p.title.setMaxLines(2);
+            p.title.setTextSize(15);
+            p.title.setPadding(px(4), px(6), px(4), 0);           // (no taller than a name with a line under it)
+            p.detail.setVisibility(View.GONE);
+        }
+        return tile;
     }
 
     /**

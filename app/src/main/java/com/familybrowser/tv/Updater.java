@@ -53,11 +53,10 @@ final class Updater {
 
     private Updater() {}
 
-    /** The newest release when it is newer than this one (call off the main thread); null if none, or unreadable. */
-    static Release newer(int installed) {
+    /** The newest release there is (call off the main thread); null if that can't be read (no internet). */
+    static Release latest() {
         String text = Net.text(SOURCE, 65536);
-        Release r = text == null ? null : parse(text);
-        return r != null && r.code > installed ? r : null;
+        return text == null ? null : parse(text);
     }
 
     /** A file that reads right: a version number and name, an https address for the file, short notes. */
