@@ -1,5 +1,6 @@
-// What is under the pointer? Called as (function)(fx, fy, removeTrap); fx, fy are 0..1 of the screen.
-(function (fx, fy, removeTrap) {
+// What is under the pointer? Called as (function)(fx, fy, removeTrap, landed); fx, fy are 0..1 of the screen; landed: an arrow
+// brought it onto something there, so it isn't a near miss of something else (looking for one takes 24 looks at the screen).
+(function (fx, fy, removeTrap, landed) {
   var v = window.visualViewport;
   var w = v ? v.width : innerWidth, h = v ? v.height : innerHeight;
   // Whole pixels inside the page: at the very edge, 959.5 would round to 960 and find nothing.
@@ -29,7 +30,7 @@
   if (out.kind !== 'text' && click) out.kind = 'click';
 
   // Just missed a link or button (a thin menu bar, a small icon)? Say where to land instead.
-  if (out.kind === 'none') {
+  if (out.kind === 'none' && !landed) {
     var clickable = function (m) {
       return m.matches && (m.matches('a[href],button,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick]') || getComputedStyle(m).cursor === 'pointer');
     };
@@ -53,7 +54,11 @@
     }
     if (found) out.snap = found;
   }
-  out.player = document.elementsFromPoint(x, y).some(function (n) { return /^(VIDEO|IFRAME|EMBED|OBJECT)$/.test(n.tagName) && n.offsetWidth > 200; });
+  // (Asked of the screen only when there is a player about: that takes long on a page full of posters.)
+  out.player = [].some.call(document.querySelectorAll('video,iframe,embed,object'), function (n) {
+    var b = n.getBoundingClientRect();
+    return n.offsetWidth > 200 && b.left <= x && b.right >= x && b.top <= y && b.bottom >= y;
+  }) && document.elementsFromPoint(x, y).some(function (n) { return /^(VIDEO|IFRAME|EMBED|OBJECT)$/.test(n.tagName) && n.offsetWidth > 200; });
   if (e.tagName === 'IFRAME') { out.frame = true; out.kind = 'click'; }
 
   // A "trap" is an invisible link stretched over the page that opens an ad on the first click.

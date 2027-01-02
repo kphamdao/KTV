@@ -105,6 +105,12 @@ final class Loading extends FrameLayout {
         return v;
     }
 
+    /** It stays up for this much longer (ms): the page is loaded once more behind it. */
+    void stayUp(int ms) {
+        removeCallbacks(giveUp);
+        postDelayed(giveUp, ms);
+    }
+
     boolean covering() {
         return cover.getVisibility() == VISIBLE && !leaving;
     }

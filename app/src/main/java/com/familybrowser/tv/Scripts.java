@@ -16,7 +16,7 @@ final class Scripts {
     /** The same for the arrows' script (see glide). */
     static final String GLIDE = TOKEN + "go";
 
-    final String probe, sideways, video, signin, account, names, hide, boxes, zoom, zap, jump, glide, next, search, guard;
+    final String probe, sideways, video, signin, account, names, hide, boxes, zoom, zap, jump, glide, next, search, guard, calm;
 
     /**
      * Google TV only, run before the guard in every frame. Adcash's pop-under library ("aclib", seen 2026-12-15 on
@@ -69,6 +69,7 @@ final class Scripts {
                 + read(assets, "glide") + "(" + jump + "," + probe + ")});})()";
         next = read(assets, "next");
         search = read(assets, "search");
+        calm = read(assets, "calm");
         guard = read(assets, "guard").replace("TOKEN", TOKEN);
     }
 

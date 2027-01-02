@@ -533,6 +533,93 @@ public class AppTests {
         assertFalse((boolean) (Boolean) get(a, "browsing"));
     }
 
+    // A page that paints nothing at all (not even an empty page) was a black screen with the yellow line, for good.
+    @Test
+    public void aPageThatNeverPaintsIsLoadedAgainOnceThenSaidSo() throws Exception {
+        MainActivity a = start();
+        call(a, "openSite", store(a).sites.get(0));
+        Loading loading = get(a, "loading");
+        ShadowLooper.idleMainLooper(14500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue("loaded again", (boolean) (Boolean) get(a, "emptyBefore"));
+        assertTrue("still covered: not a black screen", loading.covering());
+        assertFalse("not yet", overlays(a).any());
+        ShadowLooper.idleMainLooper(14500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertTrue(overlays(a).any());
+        assertTrue(top(a), top(a).contains("isn't loading") && top(a).contains("Restart KTV"));
+    }
+
+    // Back on My Websites closes KTV's screen, not its process: the next one started with every website's clock still stopped
+    // (kisskh and Miruro stayed black, half loaded).
+    @Test
+    public void aScreenMadeAnewStartsThePagesClockAgain() throws Exception {
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        idle();
+        ((Browser) get(c.get(), "browser")).prepare();
+        c.pause().stop();
+        assertTrue("stopped behind other apps", (boolean) (Boolean) get(get(c.get(), "browser"), "timersPaused"));
+        c.destroy();
+        MainActivity next = start();
+        ((Browser) get(next, "browser")).prepare();
+        assertFalse("running again", (boolean) (Boolean) get(get(next, "browser"), "timersPaused"));
+        // Opened again at once: the old screen stops only after the new one is up.
+        org.robolectric.android.controller.ActivityController<MainActivity> old = Robolectric.buildActivity(MainActivity.class).setup();
+        ((Browser) get(old.get(), "browser")).prepare();
+        MainActivity quick = start();
+        ((Browser) get(quick, "browser")).prepare();
+        old.pause().stop().destroy();
+        assertFalse("the new screen's pages go on", (boolean) (Boolean) get(get(quick, "browser"), "timersPaused"));
+    }
+
+    // Settings > Restart or reset KTV: a restart loses nothing; a reset takes everything, the saved sign-ins only when asked.
+    @Test
+    public void restartKeepsEverythingAndResetStartsAsNew() throws Exception {
+        int[] ended = new int[1];
+        Runnable before = Reset.end;
+        Reset.end = () -> ended[0]++;
+        try {
+            MainActivity a = start();
+            store(a).set("speed", 2);
+            a.getSharedPreferences("vault", 0).edit().putString("data", "kept").commit();
+            a.getSharedPreferences("watched", 0).edit().putString("x", "y").commit();
+            java.io.File cookies = new java.io.File(a.getDataDir(), "app_webview/Default/Cookies");
+            assertTrue(cookies.getParentFile().isDirectory() || cookies.getParentFile().mkdirs());
+            java.nio.file.Files.write(cookies.toPath(), new byte[]{1});
+            call(a, "showSettings");
+            choose(a, "Restart or reset KTV");
+            assertTrue(top(a), top(a).contains("nothing is lost"));
+            choose(a, "Restart KTV");
+            assertEquals(1, ended[0]);
+            assertEquals(MainActivity.class.getName(), org.robolectric.Shadows.shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+            Reset.atStart(a);
+            assertEquals(2, a.getSharedPreferences("family_browser", 0).getInt("speed", 1));
+            assertTrue(cookies.exists());
+
+            call(a, "askReset");
+            assertTrue(top(a), top(a).contains("can't be undone"));
+            choose(a, "Cancel");
+            assertEquals("Cancel does nothing", 1, ended[0]);
+            call(a, "askReset");
+            choose(a, "Reset, keep saved sign-ins");
+            assertEquals(2, ended[0]);
+            assertTrue("not before it starts again", cookies.exists());
+            Reset.atStart(a);
+            assertEquals(1, a.getSharedPreferences("family_browser", 0).getInt("speed", 1));
+            assertFalse(a.getSharedPreferences("watched", 0).contains("x"));
+            assertFalse("signed out of websites", cookies.exists());
+            assertEquals("kept", a.getSharedPreferences("vault", 0).getString("data", null));
+
+            a.getSharedPreferences("family_browser", 0).edit().putInt("speed", 2).commit();
+            Reset.atStart(a);
+            assertEquals("only once", 2, a.getSharedPreferences("family_browser", 0).getInt("speed", 1));
+            call(a, "askReset");
+            choose(a, "Erase everything");
+            Reset.atStart(a);
+            assertFalse(a.getSharedPreferences("vault", 0).contains("data"));
+        } finally {
+            Reset.end = before;
+        }
+    }
+
     // A click counts for the page it was made on: the next page's video is started even if the click was over a moving picture.
     @Test
     public void aClickCountsOnlyForThePageItWasMadeOn() throws Exception {
@@ -1046,6 +1133,7 @@ public class AppTests {
             ShadowSystemClock.advanceBy(Duration.ofSeconds(10));
         }
         assertEquals(0, (int) (Integer) get(a, "stuckTries"));
+        assertTrue("noticed", (boolean) (Boolean) get(a, "saidWaiting"));
     }
 
     // ------------------------------------------------------------ the TV player's stream (the Apple TV's issues)
@@ -1816,6 +1904,10 @@ public class AppTests {
         assertTrue("kisskh: bigger subtitles", kiss.css().contains("video::cue{font-size:130%"));
         assertTrue("kisskh: its icons aren't words", kiss.css().contains("font-family:'Material Icons'"));
         assertTrue("FlixTor: the button over its posters", flix.css().contains(".back-to-top"));
+        assertTrue("FlixTor: its fireworks, whatever the season", flix.decoration("/assets/festive/newyear/newyear.js"));
+        assertTrue(flix.decoration("/assets/festive/festive.css"));
+        assertFalse("its own script stays", flix.decoration("/assets/js/main.min.js") || flix.decoration(null) || flix.blocks("flixtor.to"));
+        assertFalse("on FlixTor only", kiss.decoration("/assets/festive/festive.css") || none.decoration("/assets/festive/festive.css"));
         assertTrue("PPV: its Christmas lights and snow go", ppv.css().contains(".christmas-decor{display:none!important}"));
         assertTrue("PPV: its chat goes", ppv.css().contains("#chat-slot-mobile{display:none!important}"));
         assertTrue("PPV: its search box at the top, not pinned over the games", ppv.css().contains("position:absolute!important;top:0"));

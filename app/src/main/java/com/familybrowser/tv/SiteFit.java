@@ -15,7 +15,10 @@ import java.util.List;
  */
 final class SiteFit {
     final String id;
-    /** Addresses blocked on this site's pages (any frame): its chat box, ad loaders no list knows yet. */
+    /**
+     * Addresses blocked on this site's pages (any frame): its chat box, ad loaders no list knows yet. One that begins with
+     * "/" is a folder of the site's own: decorations (see {@link #decoration}).
+     */
     final List<String> blocked;
     /** CSS for its pages: parts hidden, sizes. */
     private final List<String> rules;
@@ -155,10 +158,13 @@ final class SiteFit {
      * Episodes of ...": see Hosts.name), and its round "back to the top" button off the posters; its footer goes.
      */
     private static final SiteFit FLIXTOR = new SiteFit("flixtor",
-            Collections.emptyList(),
-            // its round "back to the top" button sat over the right-hand posters (Back does that in the app); at
-            // Christmas, snow, sparks and a "Happy Holidays" drifting over the posters, redrawn all the time
-            Collections.singletonList(hide("footer.footer", ".back-to-top", ".festive-flake", ".festive-spark", ".festive-phrase")),
+            // Its decorations, every season's in one folder: snow at Christmas; at New Year fireworks and bubbles drawn over the
+            // whole page all the time, which kept a TV so busy that it answered the arrows late.
+            Collections.singletonList("/assets/festive/"),
+            // its round "back to the top" button sat over the right-hand posters (Back does that in the app); and what
+            // its decorations put over the posters, should they come from somewhere else one day
+            Collections.singletonList(hide("footer.footer", ".back-to-top", ".festive-flake", ".festive-spark", ".festive-phrase",
+                    "canvas[class*=\"festive\"]")),
             null, null);
 
     /**
@@ -258,6 +264,13 @@ final class SiteFit {
     boolean blocks(String host) {
         if (host == null) return false;
         for (String b : blocked) if (host.equals(b) || host.endsWith("." + b)) return true;
+        return false;
+    }
+
+    /** Is this (the path of an address) a decoration of the site's own? Not an ad, but it keeps the TV busy drawing. */
+    boolean decoration(String path) {
+        if (path == null) return false;
+        for (String b : blocked) if (b.startsWith("/") && path.startsWith(b)) return true;
         return false;
     }
 

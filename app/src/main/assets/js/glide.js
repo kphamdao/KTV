@@ -248,7 +248,11 @@
     var l = Math.max(0, q.left - ox), t = Math.max(0, q.top - oy), rr = Math.min(vw, q.right - ox), b = Math.min(vh, q.bottom - oy);
     var cx = (l + rr) / 2, cy = (t + b) / 2, e = how.edge * vw;
     r.l = (q.left - ox) / vw; r.t = (q.top - oy) / vh; r.w = q.width / vw; r.h = q.height / vh;
-    r.player = rr > l && b > t && document.elementsFromPoint(cx + ox, cy + oy).some(function (n) {
+    // (Asked of the screen only when there is a player about: that takes long on a page full of posters.)
+    r.player = rr > l && b > t && [].some.call(document.querySelectorAll('video,iframe,embed,object'), function (n) {
+      var p = n.getBoundingClientRect();
+      return n.offsetWidth > 200 && p.left <= cx + ox && p.right >= cx + ox && p.top <= cy + oy && p.bottom >= cy + oy;
+    }) && document.elementsFromPoint(cx + ox, cy + oy).some(function (n) {
       return /^(VIDEO|IFRAME|EMBED|OBJECT)$/.test(n.tagName) && n.offsetWidth > 200;
     });
     if (!r.player) {                               // on a wide or tall thing the pointer keeps its column or row
@@ -259,7 +263,7 @@
     r.py = cy / vh;
     var st = window.__kbJump;                      // (to know it again: lost)
     if (st && st.jumped) { st.href = st.jumped.href || ''; r.words = st.words = label(st.jumped).slice(0, 80); }
-    try { r.probe = JSON.parse(probe(r.px, r.py, false)); } catch (x) { /* looked up again when the pointer rests */ }
+    try { r.probe = JSON.parse(probe(r.px, r.py, false, true)); } catch (x) { /* looked up again when the pointer rests */ }
     return r;
   }
 

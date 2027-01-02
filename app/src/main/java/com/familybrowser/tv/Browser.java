@@ -111,7 +111,12 @@ class Browser implements Pointer.Target {
     private String address;                                       // the page's address, as last seen
     private volatile boolean blocking = true;
     private final java.util.concurrent.atomic.AtomicInteger blockedOnPage = new java.util.concurrent.atomic.AtomicInteger();   // counted on background threads
-    private boolean started = true, timersPaused;                  // the app is in front; page scripts are stopped
+    private boolean started = true;                                // the app is in front
+    // Page scripts are stopped (their timers: see onStop). That holds for every web view of the app, and the app outlives its
+    // screen: Back closes the screen, and the next start makes a new one in the same process. Kept for the whole app too, then;
+    // each screen's own note of it was lost with the screen, and every website opened after that stood still, half loaded.
+    private static boolean timersPaused;
+    private static Browser front;                                  // whose screen is showing (a new one can start before the old one stops)
     private long lastOpened, lastClick;
     private JSONObject lastProbe = new JSONObject();
     private float probeX = -1, probeY = -1;         // where lastProbe was taken
@@ -128,6 +133,7 @@ class Browser implements Pointer.Target {
             return size() > 30;
         }
     };                                                             // a step of the history: the link last clicked there, for Back
+    private String asked;                                          // the address the viewer chose last
     private String connectedTo;                                    // the site last connected to ahead of time, and when
     private long connectedAt;
     private int jumping;                                           // jumps whose answer is still on its way
@@ -189,6 +195,7 @@ class Browser implements Pointer.Target {
     /** Goes to an address the viewer chose. */
     void load(String url) {
         if (webView == null) return;
+        asked = url;
         lastOpened = SystemClock.uptimeMillis();
         applySiteSettings(Uri.parse(url).getHost());
         webView.loadUrl(url);
@@ -322,6 +329,10 @@ class Browser implements Pointer.Target {
 
     void reload() {
         if (webView == null) return;
+        if (webView.getUrl() == null && asked != null) {     // it never got as far as a page: there's nothing to load again
+            load(asked);
+            return;
+        }
         lastOpened = SystemClock.uptimeMillis();
         applySiteSettings(Uri.parse(url()).getHost());
         webView.reload();
@@ -344,12 +355,15 @@ class Browser implements Pointer.Target {
 
     void onStart() {
         started = true;
+        front = this;
         if (webView != null) webView.onResume();
         resumeTimersIfPaused(webView != null ? webView : spare);
     }
 
     void onStop() {
         started = false;
+        boolean mine = front == this;
+        if (mine) front = null;
         WebView any = webView != null ? webView : spare;
         if (webView != null) {
             webView.onPause();                               // stops video when leaving the app
@@ -358,7 +372,7 @@ class Browser implements Pointer.Target {
         // onPause() doesn't stop page scripts: ad scripts would keep the TV's processor and
         // memory busy behind other apps (and get KBrowser closed). Stop them until we're back.
         // (Timers are shared by every WebView in the app; any one of them can pause or resume them.)
-        if (any != null) {
+        if (any != null && mine) {
             any.pauseTimers();
             timersPaused = true;
         }
@@ -404,11 +418,11 @@ class Browser implements Pointer.Target {
         }, milliseconds);
     }
 
-    /** Asks what is under a point of the screen. */
-    void probe(float x, float y, boolean removeTrap, Consumer<JSONObject> answer) {
+    /** Asks what is under a point of the screen. landed: what is outlined there is what it's on, not a near miss of something else. */
+    void probe(float x, float y, boolean landed, Consumer<JSONObject> answer) {
         atRest(() -> {
             if (webView == null || webView.getWidth() == 0 || webView.getHeight() == 0 || isFullscreen()) return;
-            run(Scripts.call(scripts.probe, x / webView.getWidth(), y / webView.getHeight(), removeTrap), raw -> {
+            run(Scripts.call(scripts.probe, x / webView.getWidth(), y / webView.getHeight(), false, landed), raw -> {
                 lastProbe = Scripts.result(raw);
                 probeX = x;
                 probeY = y;
@@ -1159,6 +1173,7 @@ class Browser implements Pointer.Target {
         /** Runs on a background thread. */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame() && fit.decoration(request.getUrl().getPath())) return blockedAnswer(request);
             if (!blocking && !request.isForMainFrame()) streams.look(request.getUrl(), request.getRequestHeaders());
             if (!blocking || request.isForMainFrame()) return null;
             Uri uri = request.getUrl();
@@ -1257,6 +1272,7 @@ class Browser implements Pointer.Target {
             hideAdBoxes();
             applyFit();
             run(scripts.glide, null);                        // the arrows' script, ready for the first press
+            run(scripts.calm, null);                         // endless decoration would keep the TV busy
             listener.onPageVisible();
         }
 
@@ -1270,6 +1286,7 @@ class Browser implements Pointer.Target {
             applyZoom();
             hideAdBoxes();
             applyFit();
+            run(scripts.calm, null);
             later(2000, Browser.this::hideNamedBoxes);       // boxes that appear a little later
             later(6000, Browser.this::hideNamedBoxes);
             if (!blocking) run(Scripts.guardCall("off(true)"), null);

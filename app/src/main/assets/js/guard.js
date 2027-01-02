@@ -340,8 +340,13 @@
     });
     return best;
   }
+  // Nothing in it yet: the player fetches the video only when its own play button is pressed (BuffStreams'). Told to play,
+  // such a video says it isn't paused, and stays black.
+  function empty(v) {
+    return !v.currentSrc && !v.getAttribute('src') && !v.srcObject && !v.querySelector('source[src]');
+  }
   function state(v) {
-    return { found: true, playing: !v.paused && !v.ended, time: v.currentTime, length: isFinite(v.duration) ? v.duration : 0, live: v.duration === Infinity,
+    return { found: true, playing: !v.paused && !v.ended && !empty(v), time: v.currentTime, length: isFinite(v.duration) ? v.duration : 0, live: v.duration === Infinity,
       muted: v.muted || v.volume === 0, rate: v.playbackRate, size: area(v.getBoundingClientRect()), src: /^https?:/.test(v.currentSrc) ? v.currentSrc : '' };
   }
   // Google TV's "start": the player's own way first (Miruro's kept its cover picture over the playing video otherwise):
@@ -354,18 +359,20 @@
         e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         b = e && e !== v && e.closest('button,[role=button],[class*="play" i]');
         if (b && b.getBoundingClientRect().width < r.width / 2 && /play/i.test(b.className + ' ' + b.getAttribute('aria-label') + ' ' + b.title)) b.click();
-        else p = v.play();
+        else if (!empty(v)) p = v.play();
+        // Its picture with the play sign on it, over all of the video: pressed, but never a link.
+        else if (e && e !== v && !e.closest('a[href]')) e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
       }
       if (p && p.catch) p.catch(function () {});
     } catch (x) { /* the video itself, below */ }
-    setTimeout(function () { if (v.isConnected && v.paused && !v.ended) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } }, 1500);
+    setTimeout(function () { if (v.isConnected && v.paused && !v.ended && !empty(v)) { var q = v.play(); if (q && q.catch) q.catch(function () {}); } }, 1500);
   }
   function video(cmd, n) {
     var v = bestVideo(), p;
     if (!v) return null;
     if (cmd === 'toggle') { if (v.paused) p = v.play(); else v.pause(); }
     if (cmd === 'play' || cmd === 'start') p = v.play();
-    if (cmd === 'begin' && v.paused) begin(v);
+    if (cmd === 'begin' && (v.paused || empty(v))) begin(v);
     if (cmd === 'pause') v.pause();
     if (cmd === 'sound') { v.muted = false; if (v.volume < 0.3) v.volume = 1; }
     if (cmd === 'seek' && isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration - 0.5, v.currentTime + n));

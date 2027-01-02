@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "2.43",
+  "versionCode": 46,
+  "versionName": "2.44",
   "apk": "https://raw.githubusercontent.com/kphamdao/KTV/main/download/KTV.apk",
-  "notes": "Miruro shows start by themselves. A gentler sound, with Off, Soft, Medium and Loud in Settings. Subtitles stay clear of the bar. More shining stars. Hold OK removes a show from Continue watching right away."
+  "notes": "FlixTor is quick again: its New Year fireworks kept the TV busy. Websites no longer stay black after leaving KTV with Back and opening it again. BuffStreams games start. New: Settings > Restart or reset KTV."
 }

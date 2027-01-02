@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
     private String stuckUrl = "";                  // a frozen page video: on which page, how many tries so far
     private int stuckTries;
     private double stuckTime = -1;
+    private boolean saidWaiting;                   // that this page's video hasn't begun
     private long stuckSince;
     private boolean playedHere;                    // the page's video has moved on this page (so it isn't just slow to start)
     private Updater.Release waitingRelease;       // an update waiting for "install apps" to be allowed
@@ -148,6 +149,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Reset.atStart(this);                // (before anything is read, or the web engine starts)
         // Only the test copy (never the signed release) lets a computer inspect its pages.
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
@@ -1052,7 +1054,7 @@ public final class MainActivity extends Activity {
             return;
         }
         // Something big: is its middle a video player? (Asked first, so the pointer goes there in one move.)
-        browser.probe(cx, cy, false, p -> {
+        browser.probe(cx, cy, true, p -> {
             if (mine != landings || arrowMoving) return;                              // moved on meanwhile
             if (p.optBoolean("player")) {
                 ringOnPlayer = true;
@@ -1068,7 +1070,7 @@ public final class MainActivity extends Activity {
     /** The pointer to (x, y), and the look a click there is judged by (links to other sites, "Sign out", near misses). */
     private void settle(float x, float y, boolean outlined) {
         pointer.glideTo(x, y, 0, outlined);
-        browser.probe(x, y, false, this::setKind);
+        browser.probe(x, y, true, this::setKind);
     }
 
     /** The pointer's look for what it is on (probe.js's answer). */
@@ -1613,9 +1615,13 @@ public final class MainActivity extends Activity {
     }
 
     private long saidEmptyAt;               // when the page last said it has nothing to show
+    private static final int NOT_OPEN_MS = 14000;             // (the cover goes by itself at 15 seconds)
+    /** "Opening…" has been up for long. Not a thing painted yet: not to be shown, a black screen that stays. */
     private final Runnable openedLongAgo = () -> {
-        if (loading.covering()) uncoverNow();
+        if (!browsing || stillUp || !loading.covering()) return;
+        if (paintedAt != 0 || !browser.knownSite() || overlays.any() || !stayedEmpty()) uncoverNow();
     };
+    private Sheet notLoading;               // the viewer was told the page shows nothing; gone when it does after all
     private boolean emptyBefore;            // this website was loaded again already because its page stayed empty
 
     /**
@@ -1630,15 +1636,20 @@ public final class MainActivity extends Activity {
             paintedAt = 0;
             toaster.note("Trying again\u2026");
             browser.reload();
-            handler.postDelayed(openedLongAgo, 15000);      // (whatever comes of it)
+            handler.removeCallbacks(openedLongAgo);
+            handler.postDelayed(openedLongAgo, NOT_OPEN_MS);      // (whatever comes of it)
+            loading.stayUp(NOT_OPEN_MS + 1000);
             return true;
         }
         uncoverNow();
         if (overlays.any()) return true;
-        overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_wifi_off, getColor(R.color.focus)), host + " isn't loading",
-                "The website answers, but shows nothing right now. It's usually back in a few minutes.")
+        notLoading = new Sheet(this, Ui.icon(this, R.drawable.ic_wifi_off, getColor(R.color.focus)), host + " isn't loading",
+                "It shows nothing right now. It's usually back in a few minutes. If other websites don't open either, restart KTV.")
                 .choice(R.drawable.ic_refresh, "Try again", browser::reload)
-                .choice(R.drawable.ic_home, "My Websites", this::goHome));
+                .choice(R.drawable.ic_home, "My Websites", this::goHome)
+                .choice(R.drawable.ic_undo, "Restart KTV", () -> Reset.restart(this, Reset.KEEP_ALL))
+                .whenClosed(() -> notLoading = null);
+        overlays.show(notLoading);
         return true;
     }
 
@@ -1734,6 +1745,8 @@ public final class MainActivity extends Activity {
         openedAt = SystemClock.uptimeMillis();
         paintedAt = 0;
         emptyBefore = false;
+        handler.removeCallbacks(openedLongAgo);
+        handler.postDelayed(openedLongAgo, NOT_OPEN_MS);
         // The way back to My Websites is easy to forget: remind the first few times.
         int shown = store.number("help_count", store.on("help_shown", false) ? 1 : 0);
         if (shown < 5) {
@@ -1775,7 +1788,7 @@ public final class MainActivity extends Activity {
         @Override
         public void onRest(float x, float y) {
             if (!browsing || browser.isFullscreen()) return;
-            browser.probe(x, y, false, MainActivity.this::setKind);
+            browser.probe(x, y, ring.isOn(), MainActivity.this::setKind);
         }
 
         @Override
@@ -2428,6 +2441,7 @@ public final class MainActivity extends Activity {
             stuckUrl = url;
             stuckTries = 0;
             playedHere = false;
+            saidWaiting = false;
             stuckTime = -1;
         }
         if (!s.optBoolean("found") || !s.optBoolean("playing")) {
@@ -2441,7 +2455,12 @@ public final class MainActivity extends Activity {
             stuckSince = now;
             return;
         }
-        if (!playedHere || now - stuckSince < 20000) return;
+        if (now - stuckSince < 20000) return;
+        if (!playedHere) {                                   // slow to start, or not on yet: left alone, but not a black screen without a word
+            if (!saidWaiting && browser.isVideoMode()) toaster.show("Still waiting for the stream\u2026 Back leaves full screen.", 7000);
+            saidWaiting = true;
+            return;
+        }
         stuckSince = now;
         if (stuckTries >= 2) return;
         stuckTries++;
@@ -2493,6 +2512,9 @@ public final class MainActivity extends Activity {
         public void onPageFinished(String url) {
             if (paintedAt == 0) paintedAt = SystemClock.uptimeMillis();
             uncover();
+            if (notLoading != null) browser.drawn(yes -> {
+                if (yes && notLoading != null) notLoading.closeQuietly();          // it came after all
+            });
             if (wentBack) backWhereItWas();
             loading.progress(100);
             watchForVideo(800);
@@ -3229,7 +3251,8 @@ public final class MainActivity extends Activity {
                         () -> store.set("search", 1 - store.number("search", 0)))
                 .more(R.drawable.ic_key, "Saved sign-ins", this::manageSignIns);
         if (!store.hidden().isEmpty()) settings.more(R.drawable.ic_visibility_off, "Hidden websites", this::showHidden);
-        settings.section("KTV").more(R.drawable.ic_refresh, "Check for updates", () -> checkForUpdate(true));
+        settings.section("KTV").more(R.drawable.ic_refresh, "Check for updates", () -> checkForUpdate(true))
+                .more(R.drawable.ic_undo, "Restart or reset KTV", this::askRestart);
         overlays.show(settings
                 .danger(R.drawable.ic_delete, "Clear browsing data", () -> overlays.show(
                         new Sheet(this, Ui.icon(this, R.drawable.ic_delete, getColor(R.color.danger)), "Clear browsing data?",
@@ -3239,6 +3262,24 @@ public final class MainActivity extends Activity {
                                     browser.clearData();
                                     toaster.show("Cleared.", 2000);
                                 }))));
+    }
+
+    /** Something is stuck, or odd: KTV once more from the start, as it was or as new. */
+    private void askRestart() {
+        overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_undo, getColor(R.color.focus)), "Restart or reset KTV",
+                "Something stuck or odd? Restart first: nothing is lost.")
+                .choice(R.drawable.ic_refresh, "Restart KTV", () -> Reset.restart(this, Reset.KEEP_ALL))
+                .more(R.drawable.ic_delete, "Reset KTV", this::askReset)
+                .choice(R.drawable.ic_close, "Cancel", () -> {}));
+    }
+
+    private void askReset() {
+        overlays.show(new Sheet(this, Ui.icon(this, R.drawable.ic_delete, getColor(R.color.danger)), "Reset KTV?",
+                "KTV starts as new. Your settings, the websites you added, Continue watching, and being signed in to websites all go. "
+                        + "This can't be undone.")
+                .choice(R.drawable.ic_close, "Cancel", () -> {})
+                .danger(R.drawable.ic_key, "Reset, keep saved sign-ins", () -> Reset.restart(this, Reset.KEEP_SIGN_INS))
+                .danger(R.drawable.ic_delete, "Erase everything", () -> Reset.restart(this, Reset.KEEP_NOTHING)));
     }
 
     // ------------------------------------------------------------ editing the list

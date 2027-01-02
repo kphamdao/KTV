@@ -61,6 +61,28 @@
     }
     return part >= 0.35 * r.width * r.height;                                  // (else: a card with a small button or two of its own)
   }
+  // On top where it is, not under a box or another layer? In the middle of the part that shows: at the screen's very
+  // edge, a bar that stays put there hid a player half below it (a chat's bar: Down passed the player by).
+  // Asked once of each, and only of what comes into question: it is by far the slowest thing here (2 ms each on a TV,
+  // 0.1 s a press on a page full of posters when everything on the screen was asked first).
+  function onTop(c) {
+    if (c.top === undefined) {
+      var e = c.e, r = c.r;
+      var cx = (Math.max(ox, r.left) + Math.min(ox + vw - 1, r.right)) / 2, cy = (Math.max(oy, r.top) + Math.min(oy + vh - 1, r.bottom)) / 2;
+      var hit = document.elementFromPoint(cx, cy);
+      c.top = !!hit && (hit === e || e.contains(hit) || hit.contains(e) ||
+          (e.tagName === 'VIDEO' && !!e.parentElement && e.parentElement.contains(hit)));      // (a player's own layer over its video)
+    }
+    return c.top;
+  }
+  // Somewhere to land on: on top, and not a thing inside another of about the same size, which is the same thing
+  // (a picture's link and its box).
+  function real(c, all) {
+    return onTop(c) && !all.some(function (b) {
+      return b !== c && c.r.width * c.r.height > 0.7 * b.r.width * b.r.height && b.e.contains(c.e) && onTop(b);
+    });
+  }
+  // What can be clicked in view. What of it is real (see above) is still to be asked.
   function jumpables() {
     var out = [], list = [].slice.call(document.querySelectorAll(JUMPABLE));
     [].slice.call(document.querySelectorAll(CLICKY), 0, 600).forEach(function (e) { if (list.indexOf(e) < 0 && clicky(e)) list.push(e); });
@@ -71,23 +93,11 @@
       if (e.tagName === 'IFRAME' && (r.width < 200 || r.height < 120)) return;        // the little frames are ads
       var c = getComputedStyle(e);
       if (c.visibility === 'hidden' || +c.opacity < 0.1 || c.pointerEvents === 'none') return;
-      // On top where it is, not under a box or another layer? In the middle of the part that shows: at the screen's very
-      // edge, a bar that stays put there hid a player half below it (a chat's bar: Down passed the player by).
-      var cx = (Math.max(ox, r.left) + Math.min(ox + vw - 1, r.right)) / 2, cy = (Math.max(oy, r.top) + Math.min(oy + vh - 1, r.bottom)) / 2;
-      var hit = document.elementFromPoint(cx, cy);
-      if (!hit || !(hit === e || e.contains(hit) || hit.contains(e) ||
-          (e.tagName === 'VIDEO' && e.parentElement && e.parentElement.contains(hit)))) return;   // (a player's own layer over its video)
       out.push({ e: e, r: r });
     });
-    out = out.filter(function (a) { return !holds(a.e, a.r); });
-    // A thing inside another of about the same size is the same thing (a picture's link and its box).
-    return out.filter(function (a) {
-      return !out.some(function (b) {
-        return b !== a && b.e.contains(a.e) && a.r.width * a.r.height > 0.7 * b.r.width * b.r.height;
-      });
-    });
+    return out.filter(function (a) { return !holds(a.e, a.r); });
   }
-  if (dir === 'all') { st.all = jumpables(); return '{}'; }      // everything there is to land on (Google TV's glide.js)
+  if (dir === 'all') { var all_ = jumpables(); st.all = all_.filter(function (c) { return real(c, all_); }); return '{}'; }      // everything there is to land on (Google TV's glide.js)
   // A bar that stays put while the page scrolls (a site's header), or null.
   function pinned(e) {
     for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
@@ -157,7 +167,7 @@
       for (var e = c.e.parentElement; e && e !== home; e = e.parentElement) {
         if (!/^(absolute|fixed)$/.test(getComputedStyle(e).position)) continue;
         if (/^(menu|listbox)$/.test(e.getAttribute('role') || '') ||
-            /menu|dropdown|popup|popover|flyout/i.test(typeof e.className === 'string' ? e.className : '')) return true;
+            /menu|dropdown|popup|popover|flyout/i.test(typeof e.className === 'string' ? e.className : '')) return real(c, list);
       }
       return false;
     });
@@ -179,7 +189,7 @@
     // the header above it.
     var point = !from || big;
     if (point) from = { l: x, t: y, r: x, b: y };
-    var fcx = (from.l + from.r) / 2, fcy = (from.t + from.b) / 2, best = null, score = Infinity;
+    var fcx = (from.l + from.r) / 2, fcy = (from.t + from.b) / 2, best = null;
     // Mostly past the edge: a little overlap is fine (a poster grown under the focus), a layer under it isn't.
     var tolX = Math.min(24, (from.r - from.l) * 0.3), tolY = Math.min(24, (from.b - from.t) * 0.3);
     var list = jumpables();
@@ -194,7 +204,8 @@
     // Things past the edge first; with none, what lies under it that way too (from a player's own button,
     // Up reaches the video under it).
     var look = function (under) {
-      list.forEach(function (c) {
+      var found = [];
+      list.forEach(function (c, i) {
         if (c.e === st.jumped || strip(c, vertical)) return;
         var r = c.r, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, along, across, layer = false;
         if (point && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return;   // what the pointer is on
@@ -212,8 +223,10 @@
         // Sideways, its own row first, however far along (Right from the home team went up to the site's name, not to
         // the away team).
         if (!vertical && across > 8) sc += 2 * vw;
-        if (sc < score) { score = sc; best = c; }
+        found.push({ c: c, sc: sc, i: i });
       });
+      found.sort(function (a, b) { return a.sc - b.sc || a.i - b.i; });       // the nearest that is real; of two as near, the first
+      for (var k = 0; k < found.length && !best; k++) if (real(found[k].c, list)) best = found[k].c;
     };
     if (!best) look(false);
     if (!best) look(true);

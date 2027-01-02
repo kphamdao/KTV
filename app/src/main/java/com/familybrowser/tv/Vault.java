@@ -43,13 +43,14 @@ final class Vault {
         }
     }
 
+    static final String PREFS = "vault";
     private static final String KEY = "family_browser_logins";
     private final SharedPreferences prefs;
     private final List<Login> logins = new ArrayList<>();
     private boolean readable = true;
 
     Vault(Context context) {
-        prefs = context.getSharedPreferences("vault", Context.MODE_PRIVATE);
+        prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String stored = prefs.getString("data", null);
         if (stored == null) return;
         try {
